@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from firstrun import __version__
 from firstrun.cli import app
 
-from .helpers import FIXTURES, fenced
+from .helpers import FIXTURES, fenced, strip_ansi
 
 runner = CliRunner()
 
@@ -32,7 +32,7 @@ class TestBasics:
         assert "README" in result.stdout
 
     def test_check_help_lists_the_documented_flags(self):
-        output = runner.invoke(app, ["check", "--help"]).stdout
+        output = strip_ansi(runner.invoke(app, ["check", "--help"]).stdout)
         for flag in (
             "--pass-env",
             "--docker",

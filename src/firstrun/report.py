@@ -27,8 +27,15 @@ _SKIPPED_STYLE = "yellow"
 
 
 def make_console(*, color: bool) -> Console:
-    """A console that never interprets `[brackets]` in output as styling."""
-    return Console(no_color=not color, highlight=False)
+    """A console that never interprets `[brackets]` in output as styling.
+
+    With `color=False` the output is plain text with no escape codes at all, even
+    when FORCE_COLOR is set (as many CI systems do). `no_color=True` alone is not
+    enough: it removes colours but keeps bold and dim styling.
+    """
+    if color:
+        return Console(highlight=False)
+    return Console(color_system=None, force_terminal=False, highlight=False)
 
 
 # --------------------------------------------------------------------------

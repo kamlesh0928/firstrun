@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FENCE = "```"
+
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def strip_ansi(text: str) -> str:
+    """Remove terminal escape codes, so assertions do not depend on colour settings."""
+    return _ANSI.sub("", text)
 
 
 def fenced(language: str, *lines: str) -> str:

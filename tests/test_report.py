@@ -7,6 +7,7 @@ from rich.console import Console
 from firstrun.errors import FirstrunError
 from firstrun.models import Diagnosis, Report, Status, Step, StepResult
 from firstrun.report import (
+    make_console,
     render_markdown,
     render_terminal,
     summary_sentence,
@@ -22,7 +23,10 @@ def result(command="echo x", status=Status.PASS, **kwargs):
 
 def render(report: Report) -> str:
     buffer = io.StringIO()
-    render_terminal(report, Console(file=buffer, width=100, no_color=True, highlight=False))
+    render_terminal(
+        report,
+        Console(file=buffer, width=100, color_system=None, force_terminal=False, highlight=False),
+    )
     return buffer.getvalue()
 
 
@@ -105,6 +109,16 @@ class TestTerminal:
         assert "pkg[extra]" in output
         assert "[notice] A new release is available" in output
         assert "[/oops]" in output
+
+    def test_plain_console_has_no_escape_codes_even_when_colour_is_forced(self, monkeypatch):
+        """Regression: `--no-color` used to keep bold/dim codes when FORCE_COLOR was set."""
+        monkeypatch.setenv("FORCE_COLOR", "1")
+        buffer = io.StringIO()
+        console = make_console(color=False)
+        console.file = buffer
+        render_terminal(Report("x", [result(status=Status.FAIL, stderr="boom")]), console)
+        assert "boom" in buffer.getvalue()
+        assert "\x1b" not in buffer.getvalue()
 
     def test_ansi_escape_codes_are_stripped_from_failure_output(self):
         report = Report("x", [result(status=Status.FAIL, stderr="\x1b[31mred error\x1b[0m")])
