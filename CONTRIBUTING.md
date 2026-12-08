@@ -1,61 +1,64 @@
 # Contributing
 
-## Setup
+Thanks for considering a contribution. Bug reports, focused fixes, documentation improvements, and tests are all welcome.
+
+## Set up the project
+
+Python 3.11 or newer is required. The command runner uses a POSIX shell, so use Linux, macOS, or WSL (native Windows is supported only with Docker).
 
 ```sh
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
 ```
 
-Before opening a pull request, all four of these must pass:
+Before opening a pull request, run:
 
 ```sh
 pytest
 ruff check .
 ruff format --check .
 mypy
-mypy --platform win32   # POSIX-only calls must be guarded with sys.platform
+mypy --platform win32
 ```
 
 ## How the code is organised
 
 | Module | Responsibility |
 |---|---|
-| `workspace.py` | Clone or copy the target into a temporary directory |
+| `workspace.py` | Clone or copy the target into a temporary workspace |
 | `parser.py` | README Markdown to a list of `Step`s |
-| `classifier.py` | Is this command safe to run? Rule tables at the top of the file |
-| `session.py` | `cd`, `export` and virtualenv state carried between steps |
-| `runner.py` | Run one step: environment, timeouts, process-group kill, Docker |
-| `diagnose.py` | Rules that explain why a step failed |
-| `precheck.py` | Static README checks that need no execution |
-| `checker.py` | Orchestration: ties the modules above together |
-| `report.py` | Terminal, Markdown and JSON output |
-| `cli.py` | Argument parsing and printing only |
+| `classifier.py` | Decide which commands may run automatically |
+| `session.py` | Carry `cd`, environment, and virtualenv state between steps |
+| `runner.py` | Run a step with environment isolation, timeouts, and optional Docker |
+| `diagnose.py` | Explain common failures using deterministic rules |
+| `precheck.py` | Static README checks that do not execute commands |
+| `checker.py` | Orchestrate a run and return a structured `Report` |
+| `report.py` | Render terminal, Markdown, and JSON reports |
+| `cli.py` | Command-line arguments and user-facing output |
 
-`checker.py` has no terminal code and `cli.py` has no logic, so most behaviour can be
-tested by calling `run_check()` directly.
+The supported library entry point is `firstrun.run_check(CheckOptions(...))`. The CLI is a thin wrapper around the same checker. Keep terminal concerns in `cli.py` and report rendering in `report.py`.
 
-## Adding a diagnosis rule
+## Add a diagnosis rule
 
-1. Write a function in `diagnose.py` that takes a `DiagnosisContext` and returns a
-   `Diagnosis` or `None`.
+1. Add a function to `diagnose.py` that takes a `DiagnosisContext` and returns a `Diagnosis` or `None`.
 2. Add it to `RULES`.
-3. Test it in `tests/test_diagnose.py` with a **realistic** error message (copy one from a
-   real failure) and with at least one near-miss that must *not* match.
+3. In `tests/test_diagnose.py`, cover a realistic error and a near-miss that must not match.
 
-Return `readme_fix=None` when the README is fine and the machine is the problem. Do not
-tell people to edit docs that are already correct.
+Use `readme_fix=None` when the machine is the problem and the README is already accurate.
 
-## Adding a tool to the classifier
+## Update the command classifier
 
-Edit the tables at the top of `classifier.py` (`SAFE_TOOLS`, `ALWAYS_UNSAFE`). If the tool
-has dangerous subcommands, add a check in `_tool_specific_problem`. Every new rule needs a
-test in `tests/test_classifier.py`, and any change that *relaxes* a rule needs a test
-showing what stays blocked.
+Edit the rule tables near the top of `classifier.py`. If a tool has risky subcommands, add a check in `_tool_specific_problem`. Cover each new rule in `tests/test_classifier.py`; if a change allows a command that used to be blocked, include a test showing what remains blocked.
 
 ## Ground rules
 
-- Never run anything outside the temporary workspace unless `--unsafe` was passed.
-- No network access except what the README's own commands do, and no telemetry.
-- Comments explain *why*, not *what*.
-- Fixtures under `tests/fixtures` must run offline and quickly.
+- Keep execution inside the temporary workspace unless the user explicitly opts into unsafe commands.
+- The classifier is an accident-prevention guardrail, not a security sandbox. Be conservative when changing it.
+- Keep fixtures offline and fast.
+- Add tests for behavior changes and update the changelog for user-visible changes.
+- Comments should explain why a decision exists, not restate the code.
+
+## Pull requests
+
+Open a focused pull request with a clear summary, the reason for the change, and the checks you ran. For larger behavior or API changes, open an issue first so maintainers can discuss the shape of the change.

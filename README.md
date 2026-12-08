@@ -13,10 +13,25 @@ change in the README to fix them.
 ## Quick start
 
 ```sh
-pipx install .                       # from a clone of this repository
+pipx install firstrun                # after the first PyPI release
 firstrun check .                     # check the README in the current directory
 firstrun check https://github.com/expressjs/express
 ```
+
+To install the latest code before the first PyPI release, use `pipx install .` from a
+clone of this repository. Python projects can also use firstrun directly:
+
+```python
+from firstrun import CheckOptions, run_check
+
+report = run_check(CheckOptions(target="./my-project"))
+print(report.has_failures)
+for result in report.results:
+    print(result.status.value, result.step.command)
+```
+
+The library call returns structured results and does not print to the terminal. See
+the [API reference](#python-api) below for options and result details.
 
 Requires Python 3.11+ on Linux or macOS. On Windows, use WSL.
 
@@ -224,6 +239,36 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest && ruff check . && ruff format --check . && mypy
 ```
+
+The account and repository steps for the first GitHub and PyPI release are in
+[MANUAL_STEPS.md](MANUAL_STEPS.md). That owner checklist can be removed after launch.
+
+## Python API
+
+`run_check()` accepts a `CheckOptions` object and returns a `Report`. The same
+types are available from the top-level `firstrun` package. `Report.to_dict()` gives
+you a JSON-ready representation with a `schema_version` field.
+
+```python
+from firstrun import CheckOptions, run_check
+
+report = run_check(
+    CheckOptions(
+        target="https://github.com/pallets/flask",
+        section="Installation",  # optional heading filter
+        timeout=90,               # seconds per command
+    )
+)
+
+data = report.to_dict()
+if report.has_failures:
+    print(report.suggested_fixes())
+```
+
+The library does not prompt. Unsafe README commands are skipped unless
+`allow_unsafe=True`; if enabled, pass a `confirm_unsafe` callback to `run_check()`.
+This tool runs commands from the target project, so review projects you do not
+trust and use Docker isolation where appropriate. See [Safety](#safety).
 
 ## License
 

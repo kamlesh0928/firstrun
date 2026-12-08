@@ -1,206 +1,89 @@
-# Your manual steps
+# Owner setup and first release
 
-Everything below needs your accounts, your machine, or a real network, so it cannot be done
-for you. Do them in order.
+This checklist covers steps that need your accounts, repository settings, or release decision. The package, docs, tests, and GitHub workflows belong in the project; this file is only a personal launch checklist and can be removed after the first release.
 
-> **Windows users:** firstrun runs commands with a POSIX shell and does not work natively on
-> Windows. Install [WSL 2](https://learn.microsoft.com/windows/wsl/install) (Ubuntu), open an
-> Ubuntu terminal, and run **every command in this file from there**, with the project
-> inside the Linux filesystem (for example `~/firstrun`), not under `/mnt/c`.
+## 1. Review the project locally
 
-## 1. Set up the environment
+From the repository root, use Python 3.11 or newer and run:
 
 ```sh
-python3 --version          # must be 3.11 or newer
-cd firstrun                # the folder containing pyproject.toml
-python3 -m venv .venv
+python -m venv .venv
+# Linux/macOS/WSL:
 source .venv/bin/activate
-pip install -e ".[dev]"
-```
-
-Expected: the install finishes without errors, and `firstrun --version` prints `firstrun 0.1.0`.
-
-## 2. Run the checks
-
-```sh
+# Windows PowerShell instead:
+# .venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
 pytest
 ruff check .
 ruff format --check .
 mypy
+mypy --platform win32
 ```
 
-Expected: about 400 tests pass in roughly 10 to 15 seconds, and the other three report no
-issues. A few tests are skipped on native Windows; that is normal.
+The runtime executes README commands in a temporary working copy. Read the [Safety section](README.md#safety) before trying it on repositories you do not trust.
 
-## 3. Try it yourself
+## 2. Choose the public names and links
 
-On the bundled fixtures first:
+Check whether `firstrun` is available on [PyPI](https://pypi.org/project/firstrun/) and whether the GitHub repository name is available. If the distribution name is taken, update `[project].name` in `pyproject.toml` and the documented install commands. The Python import name (`firstrun`) and CLI command (`firstrun`) can stay the same.
+
+Once you know your GitHub username or organization, add the repository URL to `pyproject.toml` project URLs and add the CI badge to `README.md`. Do not publish placeholder URLs.
+
+## 3. Create and push the GitHub repository
+
+Create a **public** empty repository named `firstrun` on GitHub. Then, from this project folder:
 
 ```sh
-firstrun check tests/fixtures/good_repo        # exit code 0
-firstrun check tests/fixtures/broken_repo      # exit code 1, suggests "cd backend"
-firstrun check tests/fixtures/unsafe_repo      # exit code 0, five steps skipped
-echo $?                                        # shows the exit code of the last run
-```
-
-Then on real projects (the first run may take a minute; npm and pip downloads count):
-
-```sh
-firstrun check https://github.com/expressjs/express
-firstrun check https://github.com/pallets/flask
-firstrun check https://github.com/fastapi/fastapi --report fastapi.md
-```
-
-Expect many `SKIPPED (unsafe)` lines. That is the safety classifier working, for example on
-global installs. For code you do not trust, add `--docker` (needs Docker installed).
-
-## 4. Check that the name is free
-
-```sh
-pip index versions firstrun        # "No matching distribution" means the name is free on PyPI
-```
-
-Also search <https://github.com/search?q=firstrun&type=repositories> and
-<https://pypi.org/project/firstrun/>. If the PyPI name is taken, change **only** the
-distribution name in `pyproject.toml`:
-
-```toml
-[project]
-name = "firstrun-cli"
-```
-
-The command stays `firstrun` (set by `[project.scripts]`) and the import package stays
-`firstrun`, so no code changes are needed. Update the install line in the README to match.
-
-## 5. Create the GitHub repository
-
-Replace `YOUR_USERNAME`. With the [GitHub CLI](https://cli.github.com/):
-
-```sh
-git init -b main
 git add .
-git status                 # check: no .venv, __pycache__ or .ruff_cache listed
-git commit -m "Initial commit"
-gh repo create YOUR_USERNAME/firstrun --public --source=. --push
-```
-
-Without the CLI, create an empty repository on github.com, then:
-
-```sh
-git remote add origin https://github.com/YOUR_USERNAME/firstrun.git
+git status                 # confirm no credentials, virtualenvs, or build output are staged
+git commit -m "Prepare firstrun for its first release"
+git branch -M main
+git remote add origin https://github.com/YOUR_ACCOUNT/firstrun.git
 git push -u origin main
 ```
 
-## 6. Make sure CI passes
+If a remote already exists, inspect it with `git remote -v` and update it as needed instead of adding a second `origin`.
 
-Open the **Actions** tab of your repository (enable workflows if GitHub asks). The `test`
-(three Python versions), `package` and `self-check` jobs should all go green.
+## 4. Check GitHub Actions and repository settings
 
-Add this line below the title in `README.md`, then commit and push:
+Open the repository's **Actions** tab and confirm the CI, package build, and self-check workflows pass. Enable Actions if GitHub asks. Add a description and topics to the repository settings, and make sure the default branch is `main`.
 
-```markdown
-[![CI](https://github.com/YOUR_USERNAME/firstrun/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/firstrun/actions/workflows/ci.yml)
-```
+For community maintenance, review the issue and pull request templates under `.github/` and update the security contact in `SECURITY.md` to an address you monitor.
 
-If a job fails, open it and read the first red line. Do not guess; paste the log into Codex
-and ask for a fix.
+## 5. Set up PyPI publishing
 
-## 7. Test the GitHub Action from another repository
+Create and verify a PyPI account, enable two-factor authentication, and claim the package name by publishing the first release. Prefer PyPI **Trusted Publishing** connected to the GitHub repository and release workflow, so no long-lived token is stored in GitHub. If you choose token publishing instead, add the token as a GitHub Actions secret and never commit it.
 
-Create a small second repository with a README containing a few shell commands, add
-`.github/workflows/readme.yml` from the README's "Use it in CI" section, replace
-`YOUR_USERNAME/firstrun@v0.1.0` with `YOUR_USERNAME/firstrun@main` (you have not tagged a
-release yet), push, and open the workflow run. The report appears on the run's summary page.
+Before the first upload, inspect `pyproject.toml`, `README.md`, `LICENSE`, and the built distribution contents. Confirm the project name, version, package description, Python requirement, license, and repository links are correct.
 
-## 8. Record a short demo
-
-Keep it to about 20 seconds: run `firstrun check` on a repo whose README has a real problem.
+## 6. Build and inspect the release locally
 
 ```sh
-pip install asciinema            # or: brew install asciinema
-asciinema rec demo.cast          # run your command, then press Ctrl+D
-# Convert to a GIF with agg (https://github.com/asciinema/agg, install per its README):
-agg demo.cast demo.gif
-# Alternative: https://github.com/charmbracelet/vhs records from a script and writes a GIF.
-```
-
-Put `demo.gif` in the repository and add `![demo](demo.gif)` under the README's first
-paragraph.
-
-## 9. Run it on real projects and record what you find
-
-This is the most persuasive part of your submission. Run firstrun on 5 to 10 popular open
-source projects (try ones with long READMEs and a mix of languages). For each one, note:
-which steps failed, whether the diagnosis was **correct**, and whether the README really has
-a problem. Fill in the "Results on real projects" table in `README.md`.
-
-Be honest about misses. If a diagnosis was wrong or a step was skipped that should have run,
-open an issue in your own repository describing it. Judges trust a candid "known limitations"
-list more than a perfect-looking one. If you open a pull request to fix a real README
-problem you found, mention it in your submission.
-
-## 10. Optional: publish to PyPI
-
-1. Create an account at <https://pypi.org/account/register/> and enable two-factor authentication.
-2. Create an API token under Account settings, scoped to the project once it exists.
-3. Build and upload:
-
-```sh
-pip install build twine
+python -m pip install build twine
 python -m build
 twine check dist/*
-twine upload dist/*             # username: __token__   password: your token
 ```
 
-Test it in a clean environment: `pipx install firstrun && firstrun --version`. Optionally try
-<https://test.pypi.org> first with `twine upload --repository testpypi dist/*`.
+For a first upload rehearsal, configure a TestPyPI account and upload there first. TestPyPI is separate from PyPI and requires its own account and credentials.
 
-## 11. Tag the release
+## 7. Publish and verify
+
+After choosing the release version, update `__version__` in `src/firstrun/__init__.py` and the matching entry in `CHANGELOG.md`. Commit the release, create a matching version tag (for example `v0.1.0`), and push the commit and tag. Publish the built artifacts to PyPI using Trusted Publishing or your chosen protected token workflow.
+
+Then install the published package in a clean environment and check the command and import:
 
 ```sh
-# In CHANGELOG.md, change "0.1.0 - Unreleased" to today's date and commit.
-git tag v0.1.0
-git push origin v0.1.0
-gh release create v0.1.0 --title "v0.1.0" --notes-file CHANGELOG.md
+python -m venv /tmp/firstrun-check
+# Activate that environment, then:
+python -m pip install firstrun
+firstrun --version
+python -c "from firstrun import CheckOptions, run_check; print(CheckOptions, run_check)"
 ```
 
-## 12. Write the SWoC submission
+Create a GitHub Release for the tag and include the relevant changelog notes. Confirm the PyPI project page links to the public repository and that the wheel and source distribution are available.
 
-Copy this template and fill it in. Lead with the problem, not the technology.
+## 8. Keep the project healthy
 
-```markdown
-# firstrun: a linter for README setup instructions
-
-## The problem
-I have lost hours to READMEs whose setup steps no longer work: [your own example].
-Maintainers rarely notice because everything works on their machine.
-
-## What I built
-firstrun reads the shell commands in a README, runs them in a throwaway copy of the
-project, and reports which steps fail, why, and what to change in the README.
-[Add one screenshot or the demo GIF.]
-
-## Results
-I ran it on [N] real projects. It found [X] genuine problems, such as [one concrete
-example]. It correctly skipped [Y] unsafe steps. [One honest miss and what it taught me.]
-
-## How Codex helped
-[What you asked Codex for, what it got right, and where you had to steer it or fix its
-output. Concrete examples are best: for instance, the first version treated a whole
-code block as a single step, and I caught that by running it on real READMEs.]
-
-## Try it
-pipx install firstrun    (or: pipx install git+https://github.com/YOUR_USERNAME/firstrun)
-firstrun check https://github.com/expressjs/express
-
-## Links
-- Repository: https://github.com/YOUR_USERNAME/firstrun
-- Demo: [GIF or video]
-- Release: https://github.com/YOUR_USERNAME/firstrun/releases/tag/v0.1.0
-```
-
-## Known limitations
-
-See the "Limitations" section of the README. The main ones: `--docker` is covered by unit
-tests but has not been exercised against a live Docker daemon in development; diagnosis is
-heuristic; the safety classifier is a guardrail, not a sandbox.
+- Respond to issues and review pull requests; label good first contributions when they are genuinely approachable.
+- Keep compatibility, safety, and public API changes documented in the changelog.
+- For each release, update the version, run the checks, build the distributions, tag the commit, publish, and verify a clean install.
+- Remove this file after launch if you no longer need its account-specific checklist.
