@@ -1,7 +1,7 @@
 # firstrun
 
 [![CI](https://github.com/kamlesh0928/firstrun/actions/workflows/ci.yml/badge.svg)](https://github.com/kamlesh0928/firstrun/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/badge/PyPI-pending%20first%20release-lightgrey)](#quick-start)
+[![PyPI](https://img.shields.io/pypi/v/firstrun?label=PyPI&color=blue)](https://pypi.org/project/firstrun/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
