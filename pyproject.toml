@@ -24,18 +24,17 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
     "Typing :: Typed",
 ]
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.7",
+    "markdown-it-py>=3.0",
+]
 
 [project.urls]
 Homepage = "https://github.com/kamlesh0928/firstrun"
 Repository = "https://github.com/kamlesh0928/firstrun"
 Issues = "https://github.com/kamlesh0928/firstrun/issues"
 Changelog = "https://github.com/kamlesh0928/firstrun/blob/main/CHANGELOG.md"
-
-dependencies = [
-    "typer>=0.12",
-    "rich>=13.7",
-    "markdown-it-py>=3.0",
-]
 
 [project.optional-dependencies]
 dev = [
