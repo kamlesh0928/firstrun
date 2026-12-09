@@ -245,9 +245,6 @@ pip install -e ".[dev]"
 pytest && ruff check . && ruff format --check . && mypy
 ```
 
-The account and repository steps for the first GitHub and PyPI release are in
-[MANUAL_STEPS.md](MANUAL_STEPS.md). That owner checklist can be removed after launch.
-
 ## Python API
 
 `run_check()` accepts a `CheckOptions` object and returns a `Report`. The same
