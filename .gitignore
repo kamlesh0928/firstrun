@@ -9,6 +9,7 @@ dist/
 
 # Tooling caches
 .pytest_cache/
+.pytest-tmp/
 .ruff_cache/
 .mypy_cache/
 
@@ -19,3 +20,6 @@ dist/
 
 # firstrun output
 firstrun-report.*
+
+# Manual setup file
+SETUP.md

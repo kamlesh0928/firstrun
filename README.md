@@ -1,5 +1,10 @@
 # firstrun
 
+[![CI](https://github.com/kamlesh0928/firstrun/actions/workflows/ci.yml/badge.svg)](https://github.com/kamlesh0928/firstrun/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/badge/PyPI-pending%20first%20release-lightgrey)](#quick-start)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Check that your README's setup instructions actually work on a fresh checkout.**
 
 You have cloned a repository, followed its README, and hit an error on step 3: a script was
@@ -204,7 +209,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: YOUR_USERNAME/firstrun@v0.1.0
+      - uses: kamlesh0928/firstrun@v0.1.0
         with:
           section: Installation   # optional
 ```
@@ -256,7 +261,7 @@ report = run_check(
     CheckOptions(
         target="https://github.com/pallets/flask",
         section="Installation",  # optional heading filter
-        timeout=90,               # seconds per command
+        timeout=90,  # seconds per command
     )
 )
 

@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security report
-    url: https://github.com/YOUR_ACCOUNT/firstrun/security/advisories/new
-    about: Report a vulnerability privately. Replace YOUR_ACCOUNT after creating the repository.
+    url: https://github.com/kamlesh0928/firstrun/security/advisories/new
+    about: Report a vulnerability privately.
