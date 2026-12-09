@@ -40,6 +40,14 @@ _DRAIN_TIMEOUT_SECONDS = 5
 
 _CONTAINER_WORKSPACE = "/workspace"
 
+# README steps are written for bash (`source`, `[[ ]]`, and so on), but the
+# container's `sh` is often dash, which lacks those. Run the step with bash when
+# the image has it and fall back to `sh` otherwise. The step arrives as `$1`, so
+# it is passed through untouched with no extra quoting.
+_SHELL_PICKER = (
+    'if command -v bash >/dev/null 2>&1; then exec bash -c "$1"; else exec sh -c "$1"; fi'
+)
+
 # `node server.js` and `python app.py` cannot be recognised as servers from the
 # command alone. If one is still running at the time limit *and* has printed a
 # startup message, it is a working server rather than a hung process.
@@ -125,7 +133,7 @@ def build_docker_command(
         venv = session.virtualenv.relative_to(session.repo).as_posix()
         activate = f"{_CONTAINER_WORKSPACE}/{venv}/bin/activate"
         command = f". {shlex.quote(activate)} && {command}"
-    return [*arguments, image, "sh", "-c", command]
+    return [*arguments, image, "sh", "-c", _SHELL_PICKER, "firstrun", command]
 
 
 def run_step(

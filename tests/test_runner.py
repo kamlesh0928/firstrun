@@ -179,7 +179,13 @@ class TestDocker:
         assert command[:5] == ["docker", "run", "--rm", "--name", "c1"]
         assert command.count("-v") == 1
         assert f"{workspace.repo.resolve()}:/workspace" in command
-        assert command[-3:] == ["sh", "-c", "npm ci"]
+        assert command[-5:] == [
+            "sh",
+            "-c",
+            'if command -v bash >/dev/null 2>&1; then exec bash -c "$1"; else exec sh -c "$1"; fi',
+            "firstrun",
+            "npm ci",
+        ]
         if hasattr(os, "getuid"):
             assert f"{os.getuid()}:{os.getgid()}" in command
 

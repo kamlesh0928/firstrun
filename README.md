@@ -209,7 +209,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: kamlesh0928/firstrun@v0.1.0
+      - uses: kamlesh0928/firstrun@v0.1.1
         with:
           section: Installation   # optional
 ```
