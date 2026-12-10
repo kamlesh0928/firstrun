@@ -20,6 +20,3 @@ dist/
 
 # firstrun output
 firstrun-report.*
-
-# Manual setup file
-SETUP.md
