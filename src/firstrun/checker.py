@@ -6,13 +6,12 @@ be called from tests (or another program) just as easily as from the command lin
 
 from __future__ import annotations
 
-import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .classifier import Verdict, classify, simple_commands
+from .classifier import Verdict, activates_virtualenv, classify, simple_commands
 from .config import CONFIG_FILENAME, Config, load_config
 from .diagnose import DiagnosisContext, diagnose
 from .models import Classification, Report, Status, Step, StepResult
@@ -151,7 +150,7 @@ def _preflight_unsafe(steps: Sequence[Step], docker: bool) -> list[Step]:
     for step in steps:
         if classify(step.command, isolated=isolated).classification is Classification.UNSAFE:
             risky.append(step)
-        if re.search(r"(?:source|\.)\s+\S*activate\b", step.command):
+        if activates_virtualenv(step.command):
             isolated = True
     return risky
 
@@ -252,7 +251,12 @@ class _Executor:
         if change is not None:
             return StepResult(step, Status.PASS, reason=change), False
 
-        return self._execute(step, command), True
+        result = self._execute(step, command)
+        if result.status is Status.PASS:
+            # The command ran in a shell that has already exited. Keep any `cd`,
+            # `export` or venv activation it contained for the steps that follow.
+            self._session.record_success(command)
+        return result, True
 
     def _classify(self, command: str) -> Verdict:
         return classify(

@@ -6,7 +6,14 @@ it, and so is `source .venv/bin/activate`. Without this module those steps would
 "pass" while doing nothing, and the following steps would fail for the wrong reason.
 
 firstrun therefore handles these state-changing commands itself and applies the
-result to every later step.
+result to every later step. There are two routes:
+
+* A step that is *only* a state change (`cd backend`) is handled directly by
+  `Session.apply`, without starting a shell.
+* A step that mixes work and state (`python -m venv .venv && source
+  .venv/bin/activate`) has to run in a real shell first. Once it succeeds,
+  `Session.record_success` replays its state-changing parts, so the activation
+  is not lost when that shell exits.
 """
 
 from __future__ import annotations
@@ -20,6 +27,15 @@ from typing import NamedTuple
 
 _ENV_ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 _DYNAMIC_VALUE_CHARS = ("$", "`", "(", ")", "&", ";", "|")
+
+# Characters that only ever appear in shell operators (`&&`, `|`, `>`, `(`, ...).
+# A token made purely of these is an operator, never a word.
+_OPERATOR_CHARACTERS = frozenset("();<>|&")
+
+# The only operators `record_success` follows. Both run the next command in the
+# same shell, so a `cd` or `source` on either side behaves like a typed command.
+# Pipes, `||`, subshells and redirections change the picture, so we do not guess.
+_SEQUENCE_OPERATORS = frozenset({"&&", ";"})
 
 # `git clone` options that consume the following word as their value.
 _CLONE_OPTIONS_WITH_VALUE = frozenset(
@@ -36,6 +52,35 @@ _CLONE_PREFIX = re.compile(
     """,
     re.VERBOSE | re.DOTALL,
 )
+
+
+def _sequential_commands(command: str) -> list[list[str]] | None:
+    """Split a plain chain such as `a && b; c` into the arguments of each part.
+
+    Returns None for anything more complicated: pipes, `||`, subshells,
+    redirections, here-documents and multi-line scripts. `(cd build && make)`
+    is the classic trap: the `cd` there does *not* outlive the parentheses, so
+    treating it as a normal `cd` would send every later step to the wrong place.
+    """
+    if "\n" in command:
+        return None
+
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:  # unbalanced quotes
+        return None
+
+    parts: list[list[str]] = [[]]
+    for token in tokens:
+        if token in _SEQUENCE_OPERATORS:
+            parts.append([])
+        elif set(token) <= _OPERATOR_CHARACTERS:
+            return None
+        else:
+            parts[-1].append(token)
+    return [part for part in parts if part]
 
 
 class CheckoutSplit(NamedTuple):
@@ -131,14 +176,40 @@ class Session:
         head = words[0]
         if head == "cd" and len(words) == 2:
             return self._change_directory(words[1])
-        if head == "export" or _ENV_ASSIGNMENT.match(head):
-            return self._set_variables(words[1:] if head == "export" else words)
+        if head == "export":
+            return self._set_variables(words[1:])
+        # `PORT=3000` alone sets a variable, but `PORT=3000 npm start` is a
+        # command that merely carries one. That must still run, so only treat
+        # the line as an assignment when every word on it is one.
+        if all(_ENV_ASSIGNMENT.match(word) for word in words):
+            return self._set_variables(words)
         if head in ("source", ".") and len(words) == 2:
             return self._activate(words[1])
         if head == "deactivate" and len(words) == 1:
             self.virtualenv = None
             return "deactivated the virtual environment"
         return None
+
+    def record_success(self, command: str) -> None:
+        """Carry over state changes made inside a command that just ran successfully.
+
+        `apply` only understands a command that is nothing but a state change.
+        READMEs routinely chain them with real work, for example
+        `python -m venv .venv && source .venv/bin/activate` or
+        `cd backend && npm install`. Those run in a shell that exits afterwards,
+        taking the activation or directory change with it. Here we replay just
+        the state-changing parts, once the command is known to have worked, so
+        the next step sees the world a reader's terminal would be in.
+
+        Replaying afterwards also means the directory or virtualenv exists by now,
+        which `apply` needs to check. A failed step is never replayed: its
+        state changes cannot be trusted.
+        """
+        parts = _sequential_commands(command)
+        if parts is None or len(parts) < 2:
+            return  # a lone command was already offered to `apply`
+        for argv in parts:
+            self.apply(shlex.join(argv))
 
     def environment(self, base: Mapping[str, str]) -> dict[str, str]:
         """Layer session variables and any active virtualenv over `base`."""

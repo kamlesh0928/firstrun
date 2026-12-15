@@ -44,11 +44,15 @@ _MAX_LINES_PER_COMMAND = 50
 
 
 class ReadmeFile(NamedTuple):
+    """The README that was found, plus a warning if it is not fully supported."""
+
     path: Path
     warning: str | None
 
 
 class Heading(NamedTuple):
+    """One Markdown heading: `## Setup` is level 2, titled "Setup"."""
+
     level: int
     title: str
     line: int  # zero-based line index in the README text

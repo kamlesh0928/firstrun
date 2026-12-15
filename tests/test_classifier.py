@@ -1,6 +1,6 @@
 import pytest
 
-from firstrun.classifier import classify, simple_commands
+from firstrun.classifier import activates_virtualenv, classify, simple_commands
 from firstrun.models import Classification as C
 
 
@@ -179,3 +179,29 @@ class TestSimpleCommands:
 
     def test_returns_empty_for_unparseable_input(self):
         assert simple_commands("echo 'oops") == []
+
+
+class TestActivatesVirtualenv:
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "source .venv/bin/activate",
+            ". venv/bin/activate",
+            "python -m venv .venv && source .venv/bin/activate",
+            "cd backend && . ../.venv/bin/activate && pip install -r requirements.txt",
+        ],
+    )
+    def test_detects_activation_anywhere_in_a_command(self, command):
+        assert activates_virtualenv(command)
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "python -m venv .venv",
+            "source .env",
+            "echo source .venv/bin/activate",
+            "echo 'oops",
+        ],
+    )
+    def test_ignores_everything_else(self, command):
+        assert not activates_virtualenv(command)

@@ -8,6 +8,7 @@ from firstrun.diagnose import (
     command_not_found,
     dependency_conflict,
     diagnose,
+    installed_dependency_not_found,
     missing_environment,
     missing_system_dependency,
     port_in_use,
@@ -76,11 +77,86 @@ class TestCommandNotFound:
         )
         assert diagnosis and diagnosis.readme_fix
 
+    def test_tool_the_project_installs_itself_is_not_a_missing_prerequisite(self, tmp_path):
+        # Regression: firstrun used to tell its own author to list `pytest` under
+        # Prerequisites, although pyproject.toml already declares it.
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\n[project.optional-dependencies]\ndev = ["pytest>=8"]\n'
+        )
+        context = make_context(tmp_path, "pytest", "bash: line 1: pytest: command not found")
+        assert command_not_found(context) is None
+
     def test_compilers_are_left_to_the_system_dependency_rule(self, tmp_path):
         assert command_not_found(make_context(tmp_path, output="gcc: command not found")) is None
 
     def test_unrelated_output(self, tmp_path):
         assert command_not_found(make_context(tmp_path, output="all good")) is None
+
+
+class TestInstalledDependencyNotFound:
+    NOT_FOUND = "bash: line 1: pytest: command not found"
+    PYPROJECT = '[project]\nname = "demo"\n[project.optional-dependencies]\ndev = ["pytest>=8"]\n'
+
+    def steps(self, *commands):
+        return [Step(command, "Development", number) for number, command in enumerate(commands, 1)]
+
+    def context(self, repo, *commands, index=None):
+        steps = self.steps(*commands)
+        index = len(steps) - 1 if index is None else index
+        return make_context(repo, steps[index].command, self.NOT_FOUND, steps=steps, index=index)
+
+    def test_install_ran_earlier_so_the_install_did_not_reach_this_step(self, tmp_path):
+        (tmp_path / "pyproject.toml").write_text(self.PYPROJECT)
+        context = self.context(tmp_path, 'pip install -e ".[dev]"', "pytest")
+
+        diagnosis = installed_dependency_not_found(context)
+
+        assert diagnosis and "project dependency" in diagnosis.title
+        assert "pyproject.toml" in diagnosis.explanation
+        assert diagnosis.readme_fix is None  # the README may be fine; do not blame it
+
+    def test_no_install_step_before_it_asks_for_one(self, tmp_path):
+        (tmp_path / "pyproject.toml").write_text(self.PYPROJECT)
+        diagnosis = installed_dependency_not_found(self.context(tmp_path, "pytest"))
+        assert diagnosis and "never installed" in diagnosis.title
+        assert diagnosis.readme_fix and "install step" in diagnosis.readme_fix
+
+    def test_an_install_that_only_comes_later_does_not_count(self, tmp_path):
+        (tmp_path / "pyproject.toml").write_text(self.PYPROJECT)
+        context = self.context(tmp_path, "pytest", "pip install -e .[dev]", index=0)
+        diagnosis = installed_dependency_not_found(context)
+        assert diagnosis and "never installed" in diagnosis.title
+
+    def test_node_dev_dependency_is_recognised(self, tmp_path):
+        (tmp_path / "package.json").write_text(json.dumps({"devDependencies": {"vitest": "^2"}}))
+        steps = self.steps("npm ci", "vitest run")
+        context = make_context(
+            tmp_path,
+            "vitest run",
+            "sh: 1: vitest: not found",
+            steps=steps,
+            index=1,
+        )
+        diagnosis = installed_dependency_not_found(context)
+        assert diagnosis and "package.json" in diagnosis.explanation
+
+    def test_tool_the_project_does_not_declare_is_left_to_the_prerequisite_rule(self, tmp_path):
+        (tmp_path / "pyproject.toml").write_text(self.PYPROJECT)
+        context = make_context(tmp_path, "pnpm i", "bash: line 1: pnpm: command not found")
+        assert installed_dependency_not_found(context) is None
+        assert command_not_found(context) is not None
+
+    def test_tool_reached_through_another_command_is_left_to_the_step_order_rule(self, tmp_path):
+        (tmp_path / "package.json").write_text(json.dumps({"devDependencies": {"vite": "^5"}}))
+        context = make_context(tmp_path, "npm run dev", "sh: 1: vite: not found")
+        assert installed_dependency_not_found(context) is None
+
+    def test_full_pipeline_reports_exactly_one_missing_tool_diagnosis(self, tmp_path):
+        (tmp_path / "pyproject.toml").write_text(self.PYPROJECT)
+        diagnoses = diagnose(self.context(tmp_path, 'pip install -e ".[dev]"', "pytest"))
+        titles = [diagnosis.title for diagnosis in diagnoses]
+        assert len([title for title in titles if "pytest" in title]) == 1
+        assert not any("not listed as a prerequisite" in title for title in titles)
 
 
 class TestMissingEnvironment:

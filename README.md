@@ -18,13 +18,13 @@ change in the README to fix them.
 ## Quick start
 
 ```sh
-pipx install firstrun                # after the first PyPI release
+pipx install firstrun
 firstrun check .                     # check the README in the current directory
 firstrun check https://github.com/expressjs/express
 ```
 
-To install the latest code before the first PyPI release, use `pipx install .` from a
-clone of this repository. Python projects can also use firstrun directly:
+To try unreleased changes, run `pipx install .` from a clone of this repository. Python
+projects can also use firstrun directly:
 
 ```python
 from firstrun import CheckOptions, run_check
@@ -38,7 +38,8 @@ for result in report.results:
 The library call returns structured results and does not print to the terminal. See
 the [API reference](#python-api) below for options and result details.
 
-Requires Python 3.11+ on Linux or macOS. On Windows, use WSL.
+Requires Python 3.11+ on Linux or macOS. On Windows, use WSL, or pass `--docker`
+(Docker Desktop must be running).
 
 A failing run looks like this (this is real output from `tests/fixtures/broken_repo`):
 
@@ -100,7 +101,8 @@ flowchart LR
    most restrictive verdict wins, so `npm start; sudo rm -rf /` is unsafe, not a server.
 4. **Run.** Steps run in order with a timeout, a minimal environment, a private `HOME`, and
    no stdin. `cd`, `export` and `source .venv/bin/activate` carry over to later steps, the
-   way they would in a real terminal.
+   way they would in a real terminal. This also holds when they are chained with other work,
+   as in `python -m venv .venv && source .venv/bin/activate`.
 5. **Diagnose.** Failures are matched against rules that look at the error output and the
    repository's files (see below).
 6. **Report.** A table, the failures with fixes, and a ready-to-paste list of README changes.
@@ -110,6 +112,7 @@ flowchart LR
 | Symptom | Example finding |
 |---|---|
 | Tool not installed | `pnpm` is used but not listed as a prerequisite |
+| Tool the project installs itself | `pytest` is declared in `pyproject.toml`, but the install did not reach this step |
 | Missing environment variable | README never says to run `cp .env.example .env` |
 | Wrong runtime version | Requires Node 20, found Node 18 (from `.nvmrc`, `engines`, `requires-python`, `go.mod`) |
 | Undefined script or target | `npm run build` does not exist. Did you mean `build:prod`? |
@@ -209,7 +212,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: kamlesh0928/firstrun@v0.1.1
+      - uses: kamlesh0928/firstrun@v0.1.2
         with:
           section: Installation   # optional
 ```
@@ -229,11 +232,10 @@ The report is added to the workflow run's summary page, whether the check passes
 
 ## Results on real projects
 
-<!-- Add your own runs here: project, what firstrun found, and whether the README was fixed. -->
-
 | Project | Result | Notes |
 |---|---|---|
 | expressjs/express | all runnable steps pass | skips the global `express-generator` install and the `/tmp` demo app |
+| kamlesh0928/firstrun | all runnable steps pass | firstrun checking itself exposed a bug in how chained `venv && activate` steps were tracked, fixed in 0.1.2 |
 
 ## Development
 
@@ -244,6 +246,10 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest && ruff check . && ruff format --check . && mypy
 ```
+
+firstrun checks its own README too: run `firstrun check .` from a clone. The repository's
+`firstrun.toml` skips the Quick start commands, which would only install and run firstrun
+itself.
 
 ## Python API
 

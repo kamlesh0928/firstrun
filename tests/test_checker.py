@@ -98,6 +98,50 @@ class TestStateBetweenSteps:
         repo = make_repo(tmp_path, "## Setup\n" + fenced("sh", "pip install requests"))
         assert statuses(run_check(CheckOptions(str(repo)))) == [Status.SKIPPED_UNSAFE]
 
+    def test_venv_activated_inside_a_chained_step_reaches_later_steps(self, tmp_path):
+        # Regression for `python -m venv .venv && source .venv/bin/activate`: the
+        # activation happens in a shell that exits, so firstrun has to carry it over.
+        # The stand-in venv keeps this test offline and fast.
+        chained = "mkdir -p .v/bin && touch .v/bin/activate && source .v/bin/activate"
+        steps = [chained, "pip install requests", "echo $VIRTUAL_ENV"]
+        # A fake pip proves the venv's bin directory is first on PATH.
+        repo = make_repo(tmp_path, "## Setup\n" + fenced("sh", *steps))
+        (repo / ".v" / "bin").mkdir(parents=True)
+        (repo / ".v" / "bin" / "pip").write_text("#!/bin/sh\necho pip-from-venv\n")
+        (repo / ".v" / "bin" / "pip").chmod(0o755)
+
+        report = run_check(CheckOptions(str(repo)))
+
+        assert statuses(report) == [Status.PASS] * 3
+        assert "pip-from-venv" in report.results[1].stdout
+        assert report.results[2].stdout.strip().endswith(".v")
+
+    def test_cd_inside_a_chained_step_reaches_later_steps(self, tmp_path):
+        steps = ["mkdir -p backend && cd backend", "pwd"]
+        repo = make_repo(tmp_path, "## Setup\n" + fenced("sh", *steps))
+        report = run_check(CheckOptions(str(repo)))
+        assert statuses(report) == [Status.PASS, Status.PASS]
+        assert report.results[1].stdout.strip().endswith("backend")
+
+    def test_a_failed_chain_does_not_change_later_steps(self, tmp_path):
+        steps = ["cd backend && false", "pwd"]
+        repo = make_repo(tmp_path, "## Setup\n" + fenced("sh", *steps), **{"backend/.keep": ""})
+        report = run_check(CheckOptions(str(repo)))
+        assert report.results[0].status is Status.FAIL
+        assert not report.results[1].stdout.strip().endswith("backend")
+
+    def test_a_variable_prefix_command_actually_runs(self, tmp_path):
+        # Regression: `NAME=value command` used to be mistaken for a bare assignment
+        # and reported as PASS without ever starting the command.
+        repo = make_repo(
+            tmp_path,
+            "## Run\n" + fenced("sh", "GREETING=hello bash show.sh"),
+            **{"show.sh": 'echo "$GREETING from the script"\n'},
+        )
+        report = run_check(CheckOptions(str(repo)))
+        assert statuses(report) == [Status.PASS]
+        assert report.results[0].stdout.strip() == "hello from the script"
+
     def test_git_clone_and_cd_are_skipped_and_the_rest_runs_in_the_checkout(self, tmp_path):
         readme = "## Setup\n" + fenced(
             "sh", "git clone https://example.com/acme/widget.git", "cd widget", "echo built"

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .classifier import simple_commands
+from .dependencies import declaring_manifest
 from .models import Diagnosis, Step
 from .parser import prerequisites_text
 from .runtimes import Version, installed_version, required_version
@@ -86,9 +87,20 @@ _PREREQUISITE_ALIASES = {
 }
 
 
-def command_not_found(context: DiagnosisContext) -> Diagnosis | None:
+def _missing_tool(context: DiagnosisContext) -> str | None:
+    """The program the shell could not find, ignoring compilers (see `_BUILD_TOOLS`)."""
     tool = _first_match(_MISSING_COMMAND_PATTERNS, context.output)
-    if tool is None or tool in _BUILD_TOOLS:
+    return None if tool in _BUILD_TOOLS else tool
+
+
+def command_not_found(context: DiagnosisContext) -> Diagnosis | None:
+    """A program the step needs is not installed, and the README may not say so."""
+    tool = _missing_tool(context)
+    if tool is None:
+        return None
+    if declaring_manifest(context.repo, tool):
+        # The project installs this tool itself, so "add it to Prerequisites" would
+        # be wrong advice. `installed_dependency_not_found` explains it properly.
         return None
 
     prerequisites = prerequisites_text(context.readme)
@@ -125,6 +137,7 @@ _KEY_ERROR = re.compile(rf"KeyError: ['\"]{_ENV_NAME}['\"]")
 
 
 def missing_environment(context: DiagnosisContext) -> Diagnosis | None:
+    """A required environment variable is unset, and the README may not explain it."""
     name = _first_match(_MISSING_ENV_PATTERNS, context.output)
     if name is None and "environ" in context.output:
         # A bare KeyError is only an env-var problem if the traceback says so.
@@ -170,6 +183,7 @@ _RUNTIME_OF_TOOL = {
 
 
 def runtime_version_mismatch(context: DiagnosisContext) -> Diagnosis | None:
+    """The installed Node, Python or Go is older than the project asks for."""
     runtimes = {_RUNTIME_OF_TOOL[tool] for tool in context.tools_used() if tool in _RUNTIME_OF_TOOL}
     for runtime in sorted(runtimes):
         requirement = required_version(context.repo, runtime)
@@ -219,6 +233,7 @@ _SCRIPT_KIND_LABELS = {
 
 
 def undefined_script(context: DiagnosisContext) -> Diagnosis | None:
+    """The README runs a script or make target that the project does not define."""
     for argv in simple_commands(context.step.command):
         reference = _script_reference(argv)
         if reference is None:
@@ -328,6 +343,7 @@ _PORT_NUMBER = re.compile(r"(?::|port )(\d{2,5})\b")
 
 
 def port_in_use(context: DiagnosisContext) -> Diagnosis | None:
+    """A server could not start because its port is already taken."""
     if not _PORT_IN_USE.search(context.output):
         return None
     port = _PORT_NUMBER.search(context.output)
@@ -399,6 +415,7 @@ _SYSTEM_DEPENDENCIES = (
 
 
 def missing_system_dependency(context: DiagnosisContext) -> Diagnosis | None:
+    """A compiler or system library that the build needs is not installed."""
     for dependency in _SYSTEM_DEPENDENCIES:
         if dependency.pattern.search(context.output):
             return Diagnosis(
@@ -430,6 +447,7 @@ _MISSING_FILE_PATTERNS = (
 
 
 def wrong_working_directory(context: DiagnosisContext) -> Diagnosis | None:
+    """A file exists in the repository, just not where this step looked for it."""
     missing = _first_match(_MISSING_FILE_PATTERNS, context.output)
     if missing is None:
         return None
@@ -496,6 +514,7 @@ _TLS_FAILURE = re.compile(
 
 
 def tls_certificate_error(context: DiagnosisContext) -> Diagnosis | None:
+    """A download failed certificate checks, which points at the network, not the README."""
     if not _TLS_FAILURE.search(context.output):
         return None
     # No README fix: the README is fine, this machine's network is the problem.
@@ -520,6 +539,7 @@ _DEPENDENCY_CONFLICT = re.compile(
 
 
 def dependency_conflict(context: DiagnosisContext) -> Diagnosis | None:
+    """The package manager could not resolve a compatible set of versions."""
     if not _DEPENDENCY_CONFLICT.search(context.output):
         return None
     return Diagnosis(
@@ -554,6 +574,7 @@ _PYTHON_INSTALL = re.compile(
 
 
 def step_order(context: DiagnosisContext) -> Diagnosis | None:
+    """A step needs installed dependencies, but the install is late or missing."""
     tools = context.tools_used()
     if tools & _NODE_TOOLS and _NODE_DEPENDENCIES_MISSING.search(context.output):
         if (context.cwd / "node_modules").exists() or (context.repo / "node_modules").exists():
@@ -589,12 +610,54 @@ def _order_diagnosis(
 
 
 # --------------------------------------------------------------------------
+# Rule: a tool the project installs itself cannot be found
+# --------------------------------------------------------------------------
+
+
+def installed_dependency_not_found(context: DiagnosisContext) -> Diagnosis | None:
+    """A tool the project's own manifest lists, such as `pytest`, was not found.
+
+    That is not a missing prerequisite: `pip install` or `npm install` is meant
+    to provide it. Either the README never installs it, or the install happened
+    somewhere this step cannot see (a virtual environment that is not active,
+    for instance). Only tools the step invokes directly are reported here; for a
+    tool reached through `npm run`, `step_order` already tells the same story.
+    """
+    tool = _missing_tool(context)
+    if tool is None or tool not in context.tools_used():
+        return None
+    manifest = declaring_manifest(context.repo, tool)
+    if manifest is None:
+        return None
+
+    installed_earlier = any(
+        _NODE_INSTALL.search(step.command) or _PYTHON_INSTALL.search(step.command)
+        for step in context.all_steps[: context.step_index]
+    )
+    if installed_earlier:
+        return Diagnosis(
+            f"`{tool}` is a project dependency, but it was not found",
+            f"{manifest} lists `{tool}`, and an earlier README step installs dependencies. "
+            f"That install most likely did not reach this step, for example because it ran "
+            f"outside the virtual environment this step uses, or it skipped the extras "
+            f"that provide `{tool}`.",
+        )
+    return Diagnosis(
+        f"`{tool}` is never installed",
+        f"{manifest} lists `{tool}`, but no step before this one installs the "
+        "project's dependencies.",
+        f"Add an install step before this one so that `{tool}` is available.",
+    )
+
+
+# --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
 
 RULES: tuple[Rule, ...] = (
     missing_system_dependency,
     command_not_found,
+    installed_dependency_not_found,
     missing_environment,
     runtime_version_mismatch,
     undefined_script,

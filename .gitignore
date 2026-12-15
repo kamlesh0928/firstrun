@@ -2,21 +2,50 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
-.venv/
-venv/
+*.egg
+.eggs/
 build/
 dist/
+*.whl
+pip-wheel-metadata/
 
-# Tooling caches
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tooling caches and reports
 .pytest_cache/
 .pytest-tmp/
 .ruff_cache/
 .mypy_cache/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 
-# Editors and OS
+# Secrets and local configuration. Never commit these.
+# `.env.example` files are templates and are kept on purpose.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.pypirc
+
+# Editors, AI assistants and operating systems
 .idea/
 .vscode/
+.claude/
+*.swp
+*.swo
+*~
 .DS_Store
+Thumbs.db
+Desktop.ini
 
 # firstrun output
 firstrun-report.*

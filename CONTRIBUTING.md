@@ -4,7 +4,7 @@ Thanks for considering a contribution. Bug reports, focused fixes, documentation
 
 ## Set up the project
 
-Python 3.11 or newer is required. The command runner uses a POSIX shell, so use Linux, macOS, or WSL (native Windows is supported only with Docker).
+Python 3.11 or newer is required. The command runner uses a POSIX shell, so use Linux, macOS, or WSL. On native Windows, firstrun itself runs only with `--docker`, and the test suite is meant to be run from WSL.
 
 ```sh
 python -m venv .venv
@@ -30,6 +30,7 @@ mypy --platform win32
 | `parser.py` | README Markdown to a list of `Step`s |
 | `classifier.py` | Decide which commands may run automatically |
 | `session.py` | Carry `cd`, environment, and virtualenv state between steps |
+| `dependencies.py` | Read the packages a project declares (`pyproject.toml`, `requirements*.txt`, `package.json`) |
 | `runner.py` | Run a step with environment isolation, timeouts, and optional Docker |
 | `diagnose.py` | Explain common failures using deterministic rules |
 | `precheck.py` | Static README checks that do not execute commands |
@@ -58,6 +59,27 @@ Edit the rule tables near the top of `classifier.py`. If a tool has risky subcom
 - Keep fixtures offline and fast.
 - Add tests for behavior changes and update the changelog for user-visible changes.
 - Comments should explain why a decision exists, not restate the code.
+
+## Check firstrun with firstrun
+
+The README's setup instructions are part of the product, so check them too:
+
+```sh
+firstrun check .
+```
+
+A change to how steps run (`session.py`, `runner.py`, `checker.py`) should also be tried on a real README, with and without `--docker` when you can.
+
+## Releasing
+
+Releases are published to PyPI by `.github/workflows/publish.yml` when a `v*` tag is pushed. PyPI never accepts the same version twice, so check each item first.
+
+1. Choose the next version: a patch bump (`0.1.2` to `0.1.3`) for fixes, a minor bump (`0.1.x` to `0.2.0`) for new features.
+2. Set `__version__` in `src/firstrun/__init__.py`. It is the only place the version lives.
+3. Move the `Unreleased` entries in `CHANGELOG.md` under a new dated heading and update the compare links at the bottom.
+4. Update version numbers shown to users: the GitHub Action example in `README.md` and the placeholder in `.github/ISSUE_TEMPLATE/bug_report.yml`.
+5. Run the checks from "Set up the project" and merge to `main`.
+6. Tag and push: `git tag v0.1.3 && git push origin v0.1.3`. The workflow stops if the tag and `__version__` disagree.
 
 ## Pull requests
 
