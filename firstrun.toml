@@ -1,0 +1,15 @@
+# firstrun's own settings, used when firstrun checks this repository's README:
+#
+#     firstrun check .
+#
+# The README shows how to install and run firstrun itself. A check of the
+# repository should not repeat that, so those commands are skipped.
+# Everything else in the README is run for real.
+[firstrun]
+skip = [
+    "pip install firstrun",
+    "pip install --upgrade firstrun",
+    "firstrun check",
+    "firstrun --version",
+    "python -m firstrun",
+]

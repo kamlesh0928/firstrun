@@ -76,9 +76,11 @@ class StepResult:
 
     @property
     def failed(self) -> bool:
+        """True for FAIL and TIMEOUT. Skipped and not-run steps are not failures."""
         return self.status in FAILING_STATUSES
 
     def to_dict(self, number: int) -> dict[str, Any]:
+        """A JSON-ready view of this result; `number` is its 1-based position in the report."""
         return {
             "number": number,
             "section": self.step.section,
@@ -114,6 +116,7 @@ class Report:
 
     @property
     def has_failures(self) -> bool:
+        """True if any step failed or timed out. This decides the CLI's exit code."""
         return any(result.failed for result in self.results)
 
     def counts(self) -> dict[str, int]:
@@ -134,6 +137,7 @@ class Report:
         return list(dict.fromkeys(fixes))
 
     def to_dict(self) -> dict[str, Any]:
+        """The full report as plain data, ready for `json.dumps`."""
         return {
             "schema_version": SCHEMA_VERSION,
             "source": self.source,

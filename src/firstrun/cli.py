@@ -1,5 +1,9 @@
 """Command-line interface. Parsing and printing only; the work is in checker.py."""
 
+# Unlike the other modules, this one deliberately has no
+# `from __future__ import annotations`. Typer reads the type hints at runtime to
+# build the command line, and keeping them as real objects avoids surprises.
+
 import os
 import shutil
 import sys

@@ -1,0 +1,10 @@
+# Store every text file with Unix line endings, whatever the contributor's OS.
+# Without this, Windows checkouts mix CRLF and LF files and produce noisy diffs.
+* text=auto eol=lf
+
+# Binary files must never be touched by line-ending conversion.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.whl binary

@@ -212,6 +212,16 @@ def simple_commands(command: str) -> list[list[str]]:
     return [argv for segment in segments if (argv := _strip_prefixes(segment.argv))]
 
 
+def activates_virtualenv(command: str) -> bool:
+    """True if any part of `command` is `source <dir>/activate`.
+
+    This is the single definition of "activates a virtualenv" for callers that
+    follow an environment from one step to the next, so they do not each grow
+    their own regular expression for it.
+    """
+    return any(_activates_virtualenv(argv) for argv in simple_commands(command))
+
+
 # --------------------------------------------------------------------------
 # Splitting a command line into pieces
 # --------------------------------------------------------------------------
