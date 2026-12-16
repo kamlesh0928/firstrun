@@ -2,7 +2,14 @@
 #
 #     firstrun check .
 #
-# The Quick start section installs and runs firstrun itself, which a check of
-# the repository should not repeat. Everything else in the README is run for real.
+# The README shows how to install and run firstrun itself. A check of the
+# repository should not repeat that, so those commands are skipped.
+# Everything else in the README is run for real.
 [firstrun]
-skip = ["pipx install firstrun", "firstrun check"]
+skip = [
+    "pip install firstrun",
+    "pip install --upgrade firstrun",
+    "firstrun check",
+    "firstrun --version",
+    "python -m firstrun",
+]

@@ -52,6 +52,11 @@ jobs:
     name: Publish distributions
     needs: build
     runs-on: ubuntu-latest
+    # A named environment lets you require a manual approval before anything is
+    # uploaded (Settings > Environments > pypi). It is created on first use.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/firstrun/
     permissions:
       actions: read
       id-token: write

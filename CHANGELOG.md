@@ -30,6 +30,11 @@ Found by running firstrun on its own README.
 - A release check that refuses to publish when the Git tag and the package version differ.
 
 ### Changed
+- README rewritten for newcomers: `pip install firstrun` as the main install command, a
+  "Your first check" walkthrough, a table showing which command to use on Windows, Linux and
+  macOS, `--docker` documented in full (images, what is allowed), and a troubleshooting table.
+  It is also written to render correctly on PyPI.
+- CONTRIBUTING gained Windows (PowerShell) setup and a maintainer release checklist.
 - Documentation no longer refers to the PyPI release as upcoming.
 - Source files use Unix line endings (enforced by `.gitattributes`), and `.gitignore`
   covers secrets, coverage output and editor files.
