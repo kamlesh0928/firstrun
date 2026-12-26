@@ -1,7 +1,7 @@
 # firstrun
 
 [![CI](https://github.com/kamlesh0928/firstrun/actions/workflows/ci.yml/badge.svg)](https://github.com/kamlesh0928/firstrun/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/firstrun/0.1.2?label=PyPI&color=blue&cacheSeconds=300)](https://pypi.org/project/firstrun/)
+[![PyPI](https://img.shields.io/pypi/v/firstrun/0.1.3?label=PyPI&color=blue&cacheSeconds=300)](https://pypi.org/project/firstrun/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/kamlesh0928/firstrun/blob/main/LICENSE)
 
@@ -202,6 +202,7 @@ firstrun check TARGET [options]
 | `--docker` | Run steps in a container (image picked from the project's files) |
 | `--timeout N` | Seconds allowed per step (default 120) |
 | `--long-running-timeout N` | Seconds a server must stay up to count as PASS (default 15) |
+| `--include-optional` | Also run steps under headings marked "(optional)" (skipped by default) |
 | `--section TEXT` | Only run commands under headings containing TEXT |
 | `--report PATH` | Write a report; `.md` or `.json` by extension |
 | `--unsafe` | Also run steps classified as unsafe, after listing them and asking you to type `yes` |
@@ -244,11 +245,15 @@ The same words appear in the terminal, Markdown and JSON reports. The JSON schem
 |---|---|
 | `PASS` | The command succeeded |
 | `FAIL` | The command exited with an error |
-| `TIMEOUT` | The command was still running at its time limit and did not look like a server |
+| `TIMEOUT` | Still running at its time limit and did not look like a server. Inconclusive: rerun with a larger `--timeout` |
 | `SKIPPED (unsafe)` | Classified as risky, so it was not run. Pass `--unsafe` to run it |
 | `SKIPPED (placeholder)` | Contains text the reader must replace, such as `<your-token>` or `YOUR_API_KEY` |
 | `SKIPPED (config)` | Listed under `skip` in `firstrun.toml` |
 | `SKIPPED (checkout)` | A `git clone` of the project itself. firstrun already has the checkout |
+| `SKIPPED (optional)` | Under a heading that says "optional". Pass `--include-optional` to run it |
+| `SKIPPED (file in README)` | Needs a file that the README only shows in a code block, such as a `main.go` listing |
+| `SKIPPED (docker)` | A `docker` command or image build under `--docker`, which cannot run inside the container |
+| `SKIPPED (published package)` | Installs the released copy of the project itself (`npm install axios` inside axios), which says nothing about the checkout |
 | `NOT RUN` | An earlier step in the section failed, or changed directory and was skipped |
 
 A few behaviours worth knowing:
@@ -307,7 +312,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: kamlesh0928/firstrun@v0.1.2
+      - uses: kamlesh0928/firstrun@v0.1.3
         with:
           section: Installation   # optional
 ```
@@ -357,6 +362,8 @@ Docker isolation where appropriate (see [Safety](#safety)).
   string is not inspected.
 - `--docker` uses one image per project, chosen from the table above. A project that needs
   two runtimes (for example Node and Python) gets only the first match.
+- `--docker` starts a fresh container for every step. Changes outside the repository folder
+  (a `rustup target add`, system packages, global installs) do not carry over to later steps.
 - `--docker` mode builds its command line and cleans up its containers, but is covered by
   unit tests rather than tests against a live Docker daemon.
 

@@ -108,7 +108,8 @@ SAFE_TOOLS = frozenset(
         "cd", "export", "source", ".", "echo", "printf", "cat", "ls", "pwd", "test", "[",
         "true", "false", "mkdir", "touch", "cp", "mv", "ln", "chmod", "head", "tail",
         "grep", "sed", "awk", "sort", "wc", "tar", "unzip", "gunzip", "curl", "wget",
-        "date", "env", "sleep", "tee", "sh", "bash", "zsh", "dash", "time", "nohup",
+        "http", "https", "date", "env", "sleep", "tee", "sh", "bash", "zsh", "dash", "time",
+        "nohup",
     }
 )  # fmt: skip
 
@@ -143,6 +144,14 @@ _SERVER_PREFIXES: tuple[tuple[str, ...], ...] = (
     ("vite", "preview"),
     ("webpack", "serve"),
 )
+# Maven and Gradle goals that start an application and keep it running.
+_JAVA_BUILD_TOOLS = frozenset({"mvn", "mvnw", "gradle", "gradlew"})
+_JAVA_SERVER_GOALS = frozenset(
+    {
+        "spring-boot:run", "bootRun", "bootTestRun", "quarkus:dev", "quarkusDev",
+        "jetty:run", "tomcat:run", "tomcat7:run", "liberty:run", "micronaut:run",
+    }
+)  # fmt: skip
 _PACKAGE_MANAGERS = frozenset({"npm", "pnpm", "yarn", "bun"})
 _SERVER_SCRIPT_NAMES = frozenset({"start", "dev", "serve", "watch"})
 
@@ -380,6 +389,8 @@ def _tool_specific_problem(argv: list[str], isolated: bool) -> str | None:
         return _uv_problem(rest, isolated)
     if name == "gem" and rest[:1] == ["install"] and not isolated:
         return "installing gems would modify the host Ruby"
+    if name in ("http", "https") and "--offline" not in rest:
+        return "HTTPie sends a real network request (only `--offline` is safe)"
     if name == "git":
         return _git_problem(rest)
     if name in ("docker", "docker-compose"):
@@ -473,6 +484,8 @@ def _is_server(argv: list[str]) -> bool:
     if name in _PACKAGE_MANAGERS:
         script = rest[1] if rest[:1] == ["run"] and len(rest) > 1 else (rest[0] if rest else "")
         return script in _SERVER_SCRIPT_NAMES
+    if PurePosixPath(name).name in _JAVA_BUILD_TOOLS and _JAVA_SERVER_GOALS & set(rest):
+        return True
     if any("manage.py" in word for word in argv[:2]) and "runserver" in rest:
         return True
     return any(tuple(argv[: len(prefix)]) == prefix for prefix in _SERVER_PREFIXES)

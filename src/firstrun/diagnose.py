@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .classifier import simple_commands
-from .dependencies import declaring_manifest
+from .dependencies import declaring_manifest, project_commands
 from .models import Diagnosis, Step
 from .parser import prerequisites_text
 from .runtimes import Version, installed_version, required_version
@@ -43,6 +43,7 @@ class DiagnosisContext:
     all_steps: Sequence[Step]  # every command in the README, in order
     step_index: int  # position of `step` within `all_steps`
     probe_version: Callable[[str], Version | None] = field(default=installed_version)
+    docker: bool = False  # steps ran in throwaway containers (--docker)
 
     def find_file(self, *names: str) -> Path | None:
         """The first of `names` that exists in the working directory or repo root."""
@@ -103,6 +104,10 @@ def command_not_found(context: DiagnosisContext) -> Diagnosis | None:
         # be wrong advice. `installed_dependency_not_found` explains it properly.
         return None
 
+    own_command = project_commands(context.repo).get(tool)
+    if own_command:
+        return _own_command_missing(context, tool, own_command)
+
     prerequisites = prerequisites_text(context.readme)
     aliases = _PREREQUISITE_ALIASES.get(tool, (tool,))
     documented = any(
@@ -119,6 +124,27 @@ def command_not_found(context: DiagnosisContext) -> Diagnosis | None:
         f"This step needs `{tool}`, which is not installed here "
         "and which the README never mentions.",
         f"Add `{tool}` (with a minimum version and an install link) to the Prerequisites section.",
+    )
+
+
+def _own_command_missing(context: DiagnosisContext, tool: str, install: str) -> Diagnosis:
+    """The command is one the project itself provides, so it exists only after an install."""
+    earlier = context.all_steps[: context.step_index]
+    if any(
+        _installs_project_dependencies(step.command) or "pip install" in step.command
+        for step in earlier
+    ):
+        return Diagnosis(
+            f"`{tool}` is provided by this project, but it was not found",
+            f"`{tool}` comes from installing the project itself. An earlier step installs "
+            "something, but not in a way this step can see (a virtual environment that is not "
+            "active, or an install that failed).",
+        )
+    return Diagnosis(
+        f"`{tool}` only exists after the project is installed",
+        f"This step runs `{tool}`, a command the project provides, but no step before it "
+        "installs the project.",
+        f"Add an install step such as `{install}` before this one.",
     )
 
 
@@ -204,6 +230,33 @@ def runtime_version_mismatch(context: DiagnosisContext) -> Diagnosis | None:
             else f"State the required {requirement.describe()} in the Prerequisites section.",
         )
     return None
+
+
+# --------------------------------------------------------------------------
+# Rule: --docker runs every step in a fresh container
+# --------------------------------------------------------------------------
+
+_TOOLCHAIN_SETUP = re.compile(r"\brustup\s+(?:target|component|toolchain)\b")
+_TOOLCHAIN_MISSING = re.compile(
+    r"may not be installed|can't find crate for|component .{0,40} is (?:not )?(?:installed|missing)"
+)
+
+
+def docker_state_not_shared(context: DiagnosisContext) -> Diagnosis | None:
+    """An earlier step changed the toolchain, but each --docker step starts from a clean image."""
+    if not context.docker or not _TOOLCHAIN_MISSING.search(context.output):
+        return None
+    if not any(
+        _TOOLCHAIN_SETUP.search(step.command) for step in context.all_steps[: context.step_index]
+    ):
+        return None
+    return Diagnosis(
+        "Not a README problem: --docker does not keep changes outside the repository",
+        "An earlier step added a toolchain component, but with --docker every step runs in a "
+        "fresh container, so anything installed outside the repository folder (rustup targets, "
+        "system packages, global installs) is gone by the next step. Run this check without "
+        "--docker to confirm.",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -585,6 +638,31 @@ def step_order(context: DiagnosisContext) -> Diagnosis | None:
     return None
 
 
+def _installs_project_dependencies(command: str) -> bool:
+    """True for `npm install` or `pip install -r requirements.txt`, not `npm i some-package`.
+
+    A later `npm i --save lodash` tells consumers how to add the library to their
+    own project. It does not install this project's dependencies, so moving it
+    earlier would be wrong advice.
+    """
+    return any(_is_project_install(argv) for argv in simple_commands(command))
+
+
+def _is_project_install(argv: list[str]) -> bool:
+    tool, rest = argv[0], argv[1:]
+    positional = [word for word in rest[1:] if not word.startswith("-")]
+    if tool in ("npm", "pnpm", "bun"):
+        return rest[:1] in (["install"], ["i"], ["ci"]) and not positional
+    if tool == "yarn":
+        return (not rest or rest[0] == "install") and not positional
+    if tool in ("pip", "pip3") or (tool in ("python", "python3") and rest[:2] == ["-m", "pip"]):
+        project_flags = ("-r", "--requirement", "-e", "--editable")
+        return "." in rest or any(flag in rest for flag in project_flags)
+    if tool in ("poetry", "pipenv", "pdm"):
+        return rest[:1] == ["install"]
+    return tool == "uv" and rest[:1] == ["sync"]
+
+
 def _order_diagnosis(
     context: DiagnosisContext, install_pattern: re.Pattern[str], example: str
 ) -> Diagnosis | None:
@@ -596,7 +674,10 @@ def _order_diagnosis(
     if any(install_pattern.search(step.command) for step in before):
         return None  # an install ran first; it failed or was skipped, which is reported already
 
-    if any(install_pattern.search(step.command) for step in after):
+    if any(
+        install_pattern.search(step.command) and _installs_project_dependencies(step.command)
+        for step in after
+    ):
         return Diagnosis(
             "Steps are in the wrong order",
             "This step needs dependencies, but the README installs them only afterwards.",
@@ -658,6 +739,7 @@ RULES: tuple[Rule, ...] = (
     missing_system_dependency,
     command_not_found,
     installed_dependency_not_found,
+    docker_state_not_shared,
     missing_environment,
     runtime_version_mismatch,
     undefined_script,

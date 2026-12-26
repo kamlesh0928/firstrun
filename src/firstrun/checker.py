@@ -6,6 +6,7 @@ be called from tests (or another program) just as easily as from the command lin
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -13,8 +14,9 @@ from pathlib import Path
 
 from .classifier import Verdict, activates_virtualenv, classify, simple_commands
 from .config import CONFIG_FILENAME, Config, load_config
+from .dependencies import normalise, project_names
 from .diagnose import DiagnosisContext, diagnose
-from .models import Classification, Report, Status, Step, StepResult
+from .models import Classification, Diagnosis, Report, Status, Step, StepResult
 from .parser import find_readme, has_placeholder, parse_readme
 from .precheck import precheck
 from .runner import RunLimits, run_step
@@ -25,8 +27,47 @@ DEFAULT_TIMEOUT = 120
 DEFAULT_LONG_RUNNING_TIMEOUT = 15
 
 _SKIPPED_STATUSES = frozenset(
-    {Status.SKIPPED_UNSAFE, Status.SKIPPED_PLACEHOLDER, Status.SKIPPED_CONFIG}
+    {
+        Status.SKIPPED_UNSAFE,
+        Status.SKIPPED_PLACEHOLDER,
+        Status.SKIPPED_CONFIG,
+        Status.SKIPPED_OPTIONAL,
+        Status.SKIPPED_README_FILE,
+        Status.SKIPPED_DOCKER,
+        Status.SKIPPED_PUBLISHED,
+    }
 )
+
+# A heading such as "Deploy your app (optional)" marks steps nobody has to follow.
+_OPTIONAL_HEADING = re.compile(r"\boptional\b", re.IGNORECASE)
+_CONTAINER_TOOLS = frozenset({"docker", "docker-compose", "podman"})
+# Build goals that talk to a container engine (the Docker socket) to build an image.
+_IMAGE_BUILD_GOALS = frozenset(
+    {
+        "spring-boot:build-image",
+        "build-image",
+        "bootBuildImage",
+        "jib:dockerBuild",
+        "jibDockerBuild",
+    }
+)
+
+# `<tool> <subcommand>` pairs that add a package from a registry.
+_ADD_PACKAGE = {
+    "npm": {"install", "i", "add"},
+    "pnpm": {"add", "install", "i"},
+    "yarn": {"add"},
+    "bun": {"add", "install", "i"},
+    "deno": {"add", "install"},
+    "pip": {"install"},
+    "pip3": {"install"},
+    "uv": {"add"},
+    "poetry": {"add"},
+    "cargo": {"install", "add", "binstall"},
+    "composer": {"require"},
+    "gem": {"install"},
+    "go": {"get", "install"},
+}
 
 ConfirmUnsafe = Callable[[Sequence[Step]], bool]
 ProgressCallback = Callable[[int, int, StepResult], None]
@@ -45,6 +86,7 @@ class CheckOptions:
     config_path: Path | None = None
     keep_workdir: bool = False
     pass_env: tuple[str, ...] = ()
+    include_optional: bool = False
 
 
 def run_check(
@@ -176,6 +218,7 @@ class _Executor:
         self._positions = {id(step): index for index, step in enumerate(all_steps)}
         self._allow_unsafe = allow_unsafe
         self._session = Session(workspace.repo, config.env)
+        self._published_names = project_names(workspace.repo)
         self._failed_sections: set[str] = set()
         self._unknown_directory_sections: set[str] = set()
 
@@ -224,9 +267,35 @@ class _Executor:
                 return StepResult(step, Status.SKIPPED_CHECKOUT, reason=reason), False
             command = checkout.remainder
 
+        if _OPTIONAL_HEADING.search(step.section) and not self._options.include_optional:
+            reason = "under an optional section; pass --include-optional to run it"
+            return StepResult(step, Status.SKIPPED_OPTIONAL, reason=reason), False
+
         if has_placeholder(command):
             reason = "contains a placeholder the reader is meant to replace"
             return StepResult(step, Status.SKIPPED_PLACEHOLDER, reason=reason), False
+
+        missing = self._missing_readme_files(step)
+        if missing:
+            reason = (
+                f"uses {', '.join(missing)}, which the README only shows in a code block; "
+                "firstrun does not create files from code blocks"
+            )
+            return StepResult(step, Status.SKIPPED_README_FILE, reason=reason), False
+
+        if self._options.docker and _needs_container_engine(command):
+            reason = (
+                "needs a container engine, which is not available inside the --docker "
+                "container; rerun without --docker to check this step"
+            )
+            return StepResult(step, Status.SKIPPED_DOCKER, reason=reason), False
+
+        if _installs_published_project(command, self._published_names):
+            reason = (
+                "installs the released package from its registry, not this checkout; "
+                "the instruction is for people using the project, so it is not run"
+            )
+            return StepResult(step, Status.SKIPPED_PUBLISHED, reason=reason), False
 
         verdict = self._classify(command)
         step.classification = verdict.classification
@@ -258,6 +327,15 @@ class _Executor:
             self._session.record_success(command)
         return result, True
 
+    def _missing_readme_files(self, step: Step) -> list[str]:
+        """Files this step needs that exist only as a code listing in the README."""
+        return [
+            name
+            for name in step.readme_files
+            if not (self._session.cwd / name).exists()
+            and not (self._workspace.repo / name).exists()
+        ]
+
     def _classify(self, command: str) -> Verdict:
         return classify(
             command,
@@ -286,7 +364,18 @@ class _Executor:
             docker=self._options.docker,
             inherit_env=(*self._config.pass_env, *self._options.pass_env),
         )
-        if result.failed:
+        if result.status is Status.TIMEOUT:
+            # Running out of time says nothing about whether the README is right.
+            limit = limits.timeout
+            result.diagnoses = [
+                Diagnosis(
+                    "Inconclusive: the step was still running",
+                    f"It had not finished after {limit}s. It may simply be slow "
+                    f"(a large install or build), so this does not show the README is wrong. "
+                    f"Rerun with a larger limit, for example --timeout {limit * 4}.",
+                )
+            ]
+        elif result.failed:
             result.diagnoses = diagnose(
                 DiagnosisContext(
                     step=step,
@@ -296,9 +385,72 @@ class _Executor:
                     readme=self._readme_text,
                     all_steps=self._all_steps,
                     step_index=self._positions.get(id(step), 0),
+                    docker=self._options.docker,
+                    # The host's Python or Node says nothing about the container's.
+                    **({"probe_version": _no_probe} if self._options.docker else {}),
                 )
             )
         return result
+
+
+def _needs_container_engine(command: str) -> bool:
+    return any(
+        argv[0] in _CONTAINER_TOOLS or _IMAGE_BUILD_GOALS & set(argv[1:])
+        for argv in simple_commands(command)
+    )
+
+
+def _installs_published_project(command: str, names: set[str]) -> bool:
+    """Is this `npm install axios` / `pip install requests` run inside axios / requests itself?
+
+    Such a line tells *users* how to get the released package. Running it in the
+    checkout installs a different copy (or, for `yarn add axios`, adds the project
+    to its own dependencies), which proves nothing about the README's setup steps.
+    """
+    if not names:
+        return False
+    for original in simple_commands(command):
+        is_pip_module = original[0] in ("python", "python3") and original[1:3] == ["-m", "pip"]
+        argv = ["pip", *original[3:]] if is_pip_module else original
+        subcommands = _ADD_PACKAGE.get(argv[0])
+        if not subcommands:
+            continue
+        rest = argv[1:]
+        if argv[0] == "uv" and rest[:2] == ["pip", "install"]:
+            rest = rest[1:]
+        if argv[0] == "go":
+            if (
+                rest[:1]
+                and rest[0] in subcommands
+                and any(
+                    _module_name(word) in names for word in rest[1:] if not word.startswith("-")
+                )
+            ):
+                return True
+            continue
+        if (
+            rest[:1]
+            and rest[0] in subcommands
+            and any(_package_name(word) in names for word in rest[1:] if not word.startswith("-"))
+        ):
+            return True
+    return False
+
+
+def _package_name(spec: str) -> str:
+    """`axios@1.2`, `requests[security]>=2`, `npm:axios` -> the bare, normalised name."""
+    spec = spec.removeprefix("npm:")
+    scoped = spec.startswith("@")
+    base = re.split(r"[=<>~!\[;]", spec.lstrip("@"))[0].split("@")[0]
+    return normalise(("@" if scoped else "") + base)
+
+
+def _module_name(spec: str) -> str:
+    return normalise(spec.split("@")[0])
+
+
+def _no_probe(runtime: str) -> None:
+    return None
 
 
 def _is_project_work(step: Step) -> bool:

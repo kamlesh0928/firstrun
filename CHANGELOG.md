@@ -5,6 +5,58 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-26
+
+Found by running firstrun on 14 popular repositories, twice.
+
+### Fixed
+- Multi-line shell constructs (functions, `case`, `if`, `for`/`while`, unclosed `(`/`$(`/`${`,
+  trailing or leading `|`, `&&`, `||`) are now one step instead of many. The scanner is pure
+  Python, so it works on Windows hosts without bash.
+- More placeholders are skipped: `{source_file}`, `{{ name }}`, `<TAB>`, `<API_KEY>`,
+  `<project-name>`, `<username>`.
+- Steps that use a file the README only shows in a code block (`main.go`, `app.py`) are
+  `SKIPPED (file in README)` instead of failing.
+- Steps under an "(optional)" heading are skipped unless `--include-optional` is given.
+- `TIMEOUT` now says it is inconclusive and suggests a larger `--timeout`, instead of
+  running README diagnoses on partial output.
+- `docker run` image-pull progress no longer fills the failure output.
+- In `--docker` mode the host's Python/Node version is no longer compared with the project's
+  requirement (it produced false "Runtime version mismatch" reports).
+- `docker` commands are `SKIPPED (docker)` under `--docker`; Maven and Gradle projects get a
+  JDK image.
+- "Steps are in the wrong order" is no longer reported when the later install is a consumer
+  command such as `npm i --save lodash`.
+- The "no installation, setup or usage section" warning accepts headings such as
+  "Run ... locally" and "Build".
+- `http --offline` (HTTPie) is allowed; online `http` requests stay unsafe.
+
+- Servers started with `./mvnw spring-boot:run`,
+  `./gradlew bootRun`, `quarkus:dev` and similar are treated as servers: still running after
+  the grace period means PASS, instead of a 120-second TIMEOUT.
+- `npm install axios`, `yarn add axios`, `pip install requests`, `cargo install ripgrep` and
+  similar lines, run inside the project that is called axios, requests or ripgrep, install
+  the *released* package for users, not the checkout. They are now
+  `SKIPPED (published package)`; before, they passed or failed for reasons unrelated to the
+  README, and one failure marked the alternatives after it as `NOT RUN`.
+- A missing command that the project itself provides (`flask`, `http`) is reported as "only
+  exists after the project is installed" with an install suggestion, instead of "not listed
+  as a prerequisite".
+- A code block in `go`, `python`, `js`, `rust`, `java`, `ruby` or `php` followed by a
+  command naming a file of that type that is missing from the checkout (`go run main.go`)
+  is `SKIPPED (file in README)`, even when the README never names the file.
+- `./mvnw spring-boot:build-image` and similar image builds need a container engine and are
+  `SKIPPED (docker)` under `--docker`.
+- Under `--docker`, a failure caused by an earlier `rustup target add` that did not survive
+  into the next throwaway container is explained instead of blamed on the README.
+- Progress lines no longer misalign for the longer status names.
+
+### Added
+- Indented (non-fenced) code blocks are read too, with the same rules as untagged fences.
+- `--include-optional` and `CheckOptions.include_optional`.
+- Fence tags `shell-session`, `shellsession`, `terminal`, and untagged blocks made only of
+  well-known commands such as `npm install`.
+
 ## [0.1.2] - 2026-12-15
 
 Found by running firstrun on its own README.
@@ -63,7 +115,8 @@ First release.
 - `firstrun.toml` configuration, `--pass-env`, and `--docker` execution.
 - GitHub Action that publishes the report to the workflow summary.
 
-[Unreleased]: https://github.com/kamlesh0928/firstrun/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/kamlesh0928/firstrun/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/kamlesh0928/firstrun/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/kamlesh0928/firstrun/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/kamlesh0928/firstrun/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kamlesh0928/firstrun/releases/tag/v0.1.0

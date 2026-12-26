@@ -13,6 +13,7 @@ reason to stop a run.
 
 from __future__ import annotations
 
+import configparser
 import json
 import re
 import tomllib
@@ -134,3 +135,84 @@ def _requirement_names(requirements: list[Any]) -> Iterator[str]:
         match = _REQUIREMENT_NAME.match(requirement)
         if match:
             yield normalise(match.group(1))
+
+
+# --------------------------------------------------------------------------
+# What the project itself is called, and which commands it provides
+# --------------------------------------------------------------------------
+
+
+def project_names(repo: Path) -> set[str]:
+    """Normalised names under which this project is published (PyPI, npm, crates.io)."""
+    return set(_identity(repo)[0])
+
+
+def project_commands(repo: Path) -> dict[str, str]:
+    """Commands the project installs, such as `flask`, mapped to how to install them."""
+    return _identity(repo)[1]
+
+
+def _identity(repo: Path) -> tuple[set[str], dict[str, str]]:
+    names: set[str] = set()
+    commands: dict[str, str] = {}
+
+    pyproject = _load_toml(repo / "pyproject.toml")
+    project = pyproject.get("project", {})
+    poetry = pyproject.get("tool", {}).get("poetry", {})
+    for table in (project, poetry):
+        if isinstance(table.get("name"), str):
+            names.add(normalise(table["name"]))
+    for scripts in (project.get("scripts", {}), poetry.get("scripts", {})):
+        if isinstance(scripts, dict):
+            commands.update(dict.fromkeys(scripts, "pip install -e ."))
+
+    _read_setup_cfg(repo / "setup.cfg", names, commands)
+    _read_setup_py(repo / "setup.py", names, commands)
+
+    try:
+        manifest = json.loads((repo / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    if isinstance(manifest, dict):
+        if isinstance(manifest.get("name"), str):
+            names.add(normalise(manifest["name"]))
+            if isinstance(manifest.get("bin"), str):
+                commands[manifest["name"].rsplit("/", 1)[-1]] = "npm install"
+        if isinstance(manifest.get("bin"), dict):
+            commands.update(dict.fromkeys(manifest["bin"], "npm install"))
+
+    cargo = _load_toml(repo / "Cargo.toml")
+    package = cargo.get("package", {})
+    if isinstance(package.get("name"), str):
+        names.add(normalise(package["name"]))
+        commands[package["name"]] = "cargo build"
+    for binary in cargo.get("bin", []):
+        if isinstance(binary, dict) and isinstance(binary.get("name"), str):
+            commands[binary["name"]] = "cargo build"
+    return names, commands
+
+
+def _read_setup_cfg(path: Path, names: set[str], commands: dict[str, str]) -> None:
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read(path, encoding="utf-8")
+    except (OSError, configparser.Error):
+        return
+    if parser.has_option("metadata", "name"):
+        names.add(normalise(parser.get("metadata", "name")))
+    if parser.has_option("options.entry_points", "console_scripts"):
+        for line in parser.get("options.entry_points", "console_scripts").splitlines():
+            if "=" in line:
+                commands[line.split("=", 1)[0].strip()] = "pip install -e ."
+
+
+def _read_setup_py(path: Path, names: set[str], commands: dict[str, str]) -> None:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    match = re.search(r"\bname\s*=\s*['\"]([A-Za-z0-9._-]+)['\"]", text)
+    if match:
+        names.add(normalise(match.group(1)))
+    for entry in re.findall(r"['\"]([\w.-]+)\s*=\s*[\w.]+:[\w.]+['\"]", text):
+        commands[entry] = "pip install -e ."

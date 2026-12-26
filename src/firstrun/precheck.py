@@ -12,7 +12,9 @@ from .parser import prerequisites_text, readme_headings
 from .runtimes import detect_runtime
 
 _SETUP_HEADING = re.compile(
-    r"install|setup|set up|getting started|quick ?start|usage", re.IGNORECASE
+    r"install|setup|set up|getting started|quick ?start|usage|run|build|develop|locally"
+    r"|contribut|tutorial|example|how to|first steps|get started",
+    re.IGNORECASE,
 )
 
 _RUNTIME_WORDS = {

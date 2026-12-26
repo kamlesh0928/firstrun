@@ -104,6 +104,10 @@ def check(
             help="Also pass this host environment variable to steps (repeatable).",
         ),
     ] = None,
+    include_optional: Annotated[
+        bool,
+        typer.Option("--include-optional", help="Also run steps under headings marked (optional)."),
+    ] = False,
     debug: Annotated[
         bool, typer.Option("--debug", help="Show full tracebacks for unexpected errors.")
     ] = False,
@@ -130,6 +134,7 @@ def check(
             config_path=config,
             keep_workdir=keep_workdir,
             pass_env=tuple(pass_env or ()),
+            include_optional=include_optional,
         )
         result = run_check(
             options, confirm_unsafe=_make_confirmation(assume_yes=yes), progress=_print_progress
@@ -171,7 +176,7 @@ def _require_supported_platform(docker: bool) -> None:
 def _print_progress(number: int, total: int, result: StepResult) -> None:
     """One line per step on stderr, so long runs show signs of life."""
     typer.echo(
-        f"[{number}/{total}] {result.status.value:<22} {display_command(result.step.command)}",
+        f"[{number}/{total}] {result.status.value:<27} {display_command(result.step.command)}",
         err=True,
     )
 
