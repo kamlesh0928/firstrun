@@ -1,7 +1,7 @@
 # firstrun
 
 [![CI](https://github.com/kamlesh0928/firstrun/actions/workflows/ci.yml/badge.svg)](https://github.com/kamlesh0928/firstrun/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/firstrun/0.1.3?label=PyPI&color=blue&cacheSeconds=300)](https://pypi.org/project/firstrun/)
+[![PyPI](https://img.shields.io/pypi/v/firstrun?label=PyPI&color=blue&cacheSeconds=300)](https://pypi.org/project/firstrun/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/kamlesh0928/firstrun/blob/main/LICENSE)
 
@@ -17,11 +17,11 @@ change in the README to fix them.
 
 ## Who is it for
 
-| You are... | Use firstrun to... |
-|---|---|
-| A **maintainer** | Find out whether a newcomer can really get your project running, and keep it that way by adding the [GitHub Action](#use-it-in-ci). |
-| A **contributor** evaluating a project | See in minutes whether the setup works, before you invest an evening in it. |
-| A **team lead** | Check the onboarding docs of internal repositories without asking a new hire to be the test. |
+| You are...                             | Use firstrun to...                                                                                                                  |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| A **maintainer**                       | Find out whether a newcomer can really get your project running, and keep it that way by adding the [GitHub Action](#use-it-in-ci). |
+| A **contributor** evaluating a project | See in minutes whether the setup works, before you invest an evening in it.                                                         |
+| A **team lead**                        | Check the onboarding docs of internal repositories without asking a new hire to be the test.                                        |
 
 ## Installation
 
@@ -54,10 +54,10 @@ is not supported without it. WSL also works and needs no Docker.
 1. **Pick a project.** Any repository whose README has setup commands in code blocks.
 2. **Run firstrun on it.** Use the command for your situation:
 
-   | Situation | Command |
-   |---|---|
-   | Windows | `firstrun check <target> --docker` |
-   | Linux, macOS or WSL, project you trust | `firstrun check <target>` |
+   | Situation                                  | Command                            |
+   | ------------------------------------------ | ---------------------------------- |
+   | Windows                                    | `firstrun check <target> --docker` |
+   | Linux, macOS or WSL, project you trust     | `firstrun check <target>`          |
    | Any system, project you do not fully trust | `firstrun check <target> --docker` |
 
    `<target>` is a local folder or a Git URL:
@@ -76,7 +76,7 @@ is not supported without it. WSL also works and needs no Docker.
 
 3. **Read the report** (see [below](#reading-the-report)). Each README command is a row
    marked `PASS`, `FAIL`, or skipped.
-4. **Act on it.** Maintainers: apply the *Suggested README fixes* and run it again.
+4. **Act on it.** Maintainers: apply the _Suggested README fixes_ and run it again.
    Contributors: the explanation under each failure tells you what is missing on your side
    or what to report upstream.
 
@@ -119,7 +119,7 @@ Time to first success: no step succeeded. Total runtime: 12 ms.
 
 Suggested README fixes:
 - Add `cd backend` before this step.
-- Add `definitely-not-installed-tool` (with a minimum version and an install link) to the 
+- Add `definitely-not-installed-tool` (with a minimum version and an install link) to the
 Prerequisites section.
 ```
 
@@ -132,41 +132,41 @@ Prerequisites section.
 
 The exit code makes firstrun usable as a CI gate:
 
-| Code | Meaning |
-|---:|---|
-| `0` | Every step that ran passed |
-| `1` | At least one step failed or timed out |
-| `2` | Usage or environment problem (README not found, clone failed, bad config) |
-| `130` | Interrupted with Ctrl+C |
+|  Code | Meaning                                                                   |
+| ----: | ------------------------------------------------------------------------- |
+|   `0` | Every step that ran passed                                                |
+|   `1` | At least one step failed or timed out                                     |
+|   `2` | Usage or environment problem (README not found, clone failed, bad config) |
+| `130` | Interrupted with Ctrl+C                                                   |
 
 Add `--report report.md` (or `report.json`) to save the result as a file.
 
 ## How it works
 
-| Stage | What happens |
-|---|---|
-| **1. Workspace** | The target is cloned (`git clone --depth 1`) or copied into a temporary directory. |
-| **2. Parse** | Fenced shell code blocks become individual steps, each tagged with its heading and line number. Line continuations, here-documents and `$ ` prompts are handled. |
-| **3. Classify** | Each command is split on `&&`, `;` and `\|` and judged piece by piece. The most restrictive verdict wins, so `npm start; sudo rm -rf /` is unsafe, not a server. |
-| **4. Run** | Steps run in order with a timeout, a minimal environment, a private `HOME`, and no stdin. `cd`, `export` and `source .venv/bin/activate` carry over to later steps, the way they would in a real terminal, including when chained as in `python -m venv .venv && source .venv/bin/activate`. |
-| **5. Diagnose** | Failures are matched against rules that look at the error output and the repository's files. |
-| **6. Report** | A table, the failures with fixes, and a list of README changes. |
+| Stage            | What happens                                                                                                                                                                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Workspace** | The target is cloned (`git clone --depth 1`) or copied into a temporary directory.                                                                                                                                                                                                           |
+| **2. Parse**     | Fenced shell code blocks become individual steps, each tagged with its heading and line number. Line continuations, here-documents and `$ ` prompts are handled.                                                                                                                             |
+| **3. Classify**  | Each command is split on `&&`, `;` and `\|` and judged piece by piece. The most restrictive verdict wins, so `npm start; sudo rm -rf /` is unsafe, not a server.                                                                                                                             |
+| **4. Run**       | Steps run in order with a timeout, a minimal environment, a private `HOME`, and no stdin. `cd`, `export` and `source .venv/bin/activate` carry over to later steps, the way they would in a real terminal, including when chained as in `python -m venv .venv && source .venv/bin/activate`. |
+| **5. Diagnose**  | Failures are matched against rules that look at the error output and the repository's files.                                                                                                                                                                                                 |
+| **6. Report**    | A table, the failures with fixes, and a list of README changes.                                                                                                                                                                                                                              |
 
 ### What it diagnoses
 
-| Symptom | Example finding |
-|---|---|
-| Tool not installed | `pnpm` is used but not listed as a prerequisite |
-| Tool the project installs itself | `pytest` is declared in `pyproject.toml`, but the install did not reach this step |
-| Missing environment variable | README never says to run `cp .env.example .env` |
-| Wrong runtime version | Requires Node 20, found Node 18 (from `.nvmrc`, `engines`, `requires-python`, `go.mod`) |
-| Undefined script or target | `npm run build` does not exist. Did you mean `build:prod`? |
-| Wrong directory | `scripts/setup.sh` exists under `backend/`. Add `cd backend` |
-| Steps in the wrong order | `npm start` runs before any install step |
-| Port in use | Port 3000 is already taken |
-| Missing system library | needs `libpq-dev` (apt) / `libpq` (brew) |
-| Dependency conflict | `ERESOLVE`, `No matching distribution found` |
-| Untrusted TLS certificate | your proxy re-signs HTTPS. This is the network, not the README |
+| Symptom                          | Example finding                                                                         |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| Tool not installed               | `pnpm` is used but not listed as a prerequisite                                         |
+| Tool the project installs itself | `pytest` is declared in `pyproject.toml`, but the install did not reach this step       |
+| Missing environment variable     | README never says to run `cp .env.example .env`                                         |
+| Wrong runtime version            | Requires Node 20, found Node 18 (from `.nvmrc`, `engines`, `requires-python`, `go.mod`) |
+| Undefined script or target       | `npm run build` does not exist. Did you mean `build:prod`?                              |
+| Wrong directory                  | `scripts/setup.sh` exists under `backend/`. Add `cd backend`                            |
+| Steps in the wrong order         | `npm start` runs before any install step                                                |
+| Port in use                      | Port 3000 is already taken                                                              |
+| Missing system library           | needs `libpq-dev` (apt) / `libpq` (brew)                                                |
+| Dependency conflict              | `ERESOLVE`, `No matching distribution found`                                            |
+| Untrusted TLS certificate        | your proxy re-signs HTTPS. This is the network, not the README                          |
 
 Diagnosis is deterministic pattern matching. There is no network access and no language model.
 
@@ -178,13 +178,13 @@ whenever you are checking code you do not trust.
 
 firstrun picks the image from the project's files:
 
-| The project has | Image |
-|---|---|
-| `package.json` | `node:<major>` from `.nvmrc` or `engines`, otherwise `node:20` |
+| The project has                                               | Image                                                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `package.json`                                                | `node:<major>` from `.nvmrc` or `engines`, otherwise `node:20`                              |
 | `pyproject.toml`, `requirements.txt`, `setup.py` or `Pipfile` | `python:<major.minor>` from `.python-version` or `requires-python`, otherwise `python:3.11` |
-| `go.mod` | `golang:<major.minor>` from `go.mod`, otherwise `golang:1.22` |
-| `Cargo.toml` | `rust:1` |
-| none of the above | `ubuntu:24.04`, a minimal image, so tools the README expects may be missing |
+| `go.mod`                                                      | `golang:<major.minor>` from `go.mod`, otherwise `golang:1.22`                               |
+| `Cargo.toml`                                                  | `rust:1`                                                                                    |
+| none of the above                                             | `ubuntu:24.04`, a minimal image, so tools the README expects may be missing                 |
 
 Because every step is its own container, firstrun carries your `cd`, `export` and virtual
 environment activation into each one. A `pip install` is allowed under `--docker` because it
@@ -197,22 +197,22 @@ manager (`sudo`, `apt`) are still skipped unless you pass `--unsafe`.
 firstrun check TARGET [options]
 ```
 
-| Option | Description |
-|---|---|
-| `--docker` | Run steps in a container (image picked from the project's files) |
-| `--timeout N` | Seconds allowed per step (default 120) |
-| `--long-running-timeout N` | Seconds a server must stay up to count as PASS (default 15) |
-| `--include-optional` | Also run steps under headings marked "(optional)" (skipped by default) |
-| `--section TEXT` | Only run commands under headings containing TEXT |
-| `--report PATH` | Write a report; `.md` or `.json` by extension |
-| `--unsafe` | Also run steps classified as unsafe, after listing them and asking you to type `yes` |
-| `--yes` | Skip that confirmation prompt |
-| `--pass-env NAME` | Pass a host environment variable to steps (repeatable) |
-| `--keep-workdir` | Keep the temporary workspace and print its path |
-| `--config PATH` | Config file (default: `firstrun.toml` in the target) |
-| `--no-color` | Plain output (the `NO_COLOR` variable is also respected) |
-| `--debug` | Show tracebacks for unexpected errors |
-| `--version` | Show the version and exit |
+| Option                     | Description                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------ |
+| `--docker`                 | Run steps in a container (image picked from the project's files)                     |
+| `--timeout N`              | Seconds allowed per step (default 120)                                               |
+| `--long-running-timeout N` | Seconds a server must stay up to count as PASS (default 15)                          |
+| `--include-optional`       | Also run steps under headings marked "(optional)" (skipped by default)               |
+| `--section TEXT`           | Only run commands under headings containing TEXT                                     |
+| `--report PATH`            | Write a report; `.md` or `.json` by extension                                        |
+| `--unsafe`                 | Also run steps classified as unsafe, after listing them and asking you to type `yes` |
+| `--yes`                    | Skip that confirmation prompt                                                        |
+| `--pass-env NAME`          | Pass a host environment variable to steps (repeatable)                               |
+| `--keep-workdir`           | Keep the temporary workspace and print its path                                      |
+| `--config PATH`            | Config file (default: `firstrun.toml` in the target)                                 |
+| `--no-color`               | Plain output (the `NO_COLOR` variable is also respected)                             |
+| `--debug`                  | Show tracebacks for unexpected errors                                                |
+| `--version`                | Show the version and exit                                                            |
 
 ### Configuration
 
@@ -241,20 +241,20 @@ Unknown keys and wrong types are rejected with a clear message.
 The same words appear in the terminal, Markdown and JSON reports. The JSON schema carries a
 `schema_version` field.
 
-| Status | Meaning |
-|---|---|
-| `PASS` | The command succeeded |
-| `FAIL` | The command exited with an error |
-| `TIMEOUT` | Still running at its time limit and did not look like a server. Inconclusive: rerun with a larger `--timeout` |
-| `SKIPPED (unsafe)` | Classified as risky, so it was not run. Pass `--unsafe` to run it |
-| `SKIPPED (placeholder)` | Contains text the reader must replace, such as `<your-token>` or `YOUR_API_KEY` |
-| `SKIPPED (config)` | Listed under `skip` in `firstrun.toml` |
-| `SKIPPED (checkout)` | A `git clone` of the project itself. firstrun already has the checkout |
-| `SKIPPED (optional)` | Under a heading that says "optional". Pass `--include-optional` to run it |
-| `SKIPPED (file in README)` | Needs a file that the README only shows in a code block, such as a `main.go` listing |
-| `SKIPPED (docker)` | A `docker` command or image build under `--docker`, which cannot run inside the container |
+| Status                        | Meaning                                                                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `PASS`                        | The command succeeded                                                                                                      |
+| `FAIL`                        | The command exited with an error                                                                                           |
+| `TIMEOUT`                     | Still running at its time limit and did not look like a server. Inconclusive: rerun with a larger `--timeout`              |
+| `SKIPPED (unsafe)`            | Classified as risky, so it was not run. Pass `--unsafe` to run it                                                          |
+| `SKIPPED (placeholder)`       | Contains text the reader must replace, such as `<your-token>` or `YOUR_API_KEY`                                            |
+| `SKIPPED (config)`            | Listed under `skip` in `firstrun.toml`                                                                                     |
+| `SKIPPED (checkout)`          | A `git clone` of the project itself. firstrun already has the checkout                                                     |
+| `SKIPPED (optional)`          | Under a heading that says "optional". Pass `--include-optional` to run it                                                  |
+| `SKIPPED (file in README)`    | Needs a file that the README only shows in a code block, such as a `main.go` listing                                       |
+| `SKIPPED (docker)`            | A `docker` command or image build under `--docker`, which cannot run inside the container                                  |
 | `SKIPPED (published package)` | Installs the released copy of the project itself (`npm install axios` inside axios), which says nothing about the checkout |
-| `NOT RUN` | An earlier step in the section failed, or changed directory and was skipped |
+| `NOT RUN`                     | An earlier step in the section failed, or changed directory and was skipped                                                |
 
 A few behaviours worth knowing:
 
@@ -284,19 +284,19 @@ code you do not trust.**
 
 ## Troubleshooting
 
-| What you see | Why, and what to do |
-|---|---|
-| `native Windows is not supported yet` | Add `--docker` (Docker Desktop must be running), or use WSL. |
-| `--docker was given, but the docker command was not found` | Install Docker Desktop and start it. Check that `docker --version` works in the same terminal, then retry. |
-| Every step fails with a message about the Docker daemon | Docker is installed but not running. Start Docker Desktop and retry. |
-| `firstrun` is not recognised | Run `python -m firstrun check ...` instead, or add Python's scripts folder to your `PATH`. |
-| `externally-managed-environment` during install | Install into a virtual environment or with pipx (see [Installation](#installation)). |
-| A step shows `SKIPPED (unsafe)` | Expected. The reason is in the report. Use `--docker` to allow `pip install`, or `--unsafe` to run it anyway. |
-| `Could not clone ...` | Check the URL and that the repository is public. firstrun never prompts for credentials, so for a private repository clone it yourself and check the folder. |
-| `No README.md, README.rst, or README found` | Run it from the folder that holds the README, or pass that folder as the target. |
-| A step ends in `TIMEOUT` | Raise `--timeout`. The first `--docker` run is slower because it downloads an image. |
-| An HTTPS certificate error | Usually a corporate proxy re-signing traffic. This is the network, not the README. Make your CA-bundle variables available with `--pass-env`. |
-| A tool you have installed is "not found" | Steps get a minimal environment. Natively only `PATH` is inherited, and under `--docker` only what the image provides exists. A real finding: the README should list that tool as a prerequisite. |
+| What you see                                               | Why, and what to do                                                                                                                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native Windows is not supported yet`                      | Add `--docker` (Docker Desktop must be running), or use WSL.                                                                                                                                      |
+| `--docker was given, but the docker command was not found` | Install Docker Desktop and start it. Check that `docker --version` works in the same terminal, then retry.                                                                                        |
+| Every step fails with a message about the Docker daemon    | Docker is installed but not running. Start Docker Desktop and retry.                                                                                                                              |
+| `firstrun` is not recognised                               | Run `python -m firstrun check ...` instead, or add Python's scripts folder to your `PATH`.                                                                                                        |
+| `externally-managed-environment` during install            | Install into a virtual environment or with pipx (see [Installation](#installation)).                                                                                                              |
+| A step shows `SKIPPED (unsafe)`                            | Expected. The reason is in the report. Use `--docker` to allow `pip install`, or `--unsafe` to run it anyway.                                                                                     |
+| `Could not clone ...`                                      | Check the URL and that the repository is public. firstrun never prompts for credentials, so for a private repository clone it yourself and check the folder.                                      |
+| `No README.md, README.rst, or README found`                | Run it from the folder that holds the README, or pass that folder as the target.                                                                                                                  |
+| A step ends in `TIMEOUT`                                   | Raise `--timeout`. The first `--docker` run is slower because it downloads an image.                                                                                                              |
+| An HTTPS certificate error                                 | Usually a corporate proxy re-signing traffic. This is the network, not the README. Make your CA-bundle variables available with `--pass-env`.                                                     |
+| A tool you have installed is "not found"                   | Steps get a minimal environment. Natively only `PATH` is inherited, and under `--docker` only what the image provides exists. A real finding: the README should list that tool as a prerequisite. |
 
 Still stuck? [Open an issue](https://github.com/kamlesh0928/firstrun/issues) with the command
 you ran, the output, and the output of `firstrun --version`.
@@ -314,7 +314,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: kamlesh0928/firstrun@v0.1.3
         with:
-          section: Installation   # optional
+          section: Installation # optional
 ```
 
 The report is added to the workflow run's summary page, whether the check passes or not.
@@ -369,9 +369,9 @@ Docker isolation where appropriate (see [Safety](#safety)).
 
 ## Results on real projects
 
-| Project | Result | Notes |
-|---|---|---|
-| expressjs/express | all runnable steps pass | skips the global `express-generator` install and the `/tmp` demo app |
+| Project              | Result                  | Notes                                                                                                       |
+| -------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| expressjs/express    | all runnable steps pass | skips the global `express-generator` install and the `/tmp` demo app                                        |
 | kamlesh0928/firstrun | all runnable steps pass | firstrun checking itself exposed a bug in how chained `venv && activate` steps were tracked, fixed in 0.1.2 |
 
 Have you checked a project? Share what you found in a
