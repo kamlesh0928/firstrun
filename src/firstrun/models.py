@@ -33,6 +33,10 @@ class Status(StrEnum):
     SKIPPED_PLACEHOLDER = "SKIPPED (placeholder)"
     SKIPPED_CONFIG = "SKIPPED (config)"
     SKIPPED_CHECKOUT = "SKIPPED (checkout)"
+    SKIPPED_OPTIONAL = "SKIPPED (optional)"
+    SKIPPED_README_FILE = "SKIPPED (file in README)"
+    SKIPPED_DOCKER = "SKIPPED (docker)"
+    SKIPPED_PUBLISHED = "SKIPPED (published package)"
     NOT_RUN = "NOT RUN"
 
 
@@ -47,6 +51,9 @@ class Step:
     section: str
     line: int
     classification: Classification = Classification.SAFE
+    # Files that the README only shows in a non-shell code block (for example a
+    # `main.go` listing) and that this command refers to.
+    readme_files: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

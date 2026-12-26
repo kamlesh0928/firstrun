@@ -83,6 +83,10 @@ def build_environment(
 
 def docker_image(repo: Path) -> str:
     """Pick a container image that matches the project's language and version."""
+    if any((repo / name).exists() for name in ("pom.xml", "mvnw")):
+        return "maven:3-eclipse-temurin-21"  # has `mvn`; `./mvnw` works too
+    if any((repo / name).exists() for name in ("build.gradle", "build.gradle.kts", "gradlew")):
+        return "gradle:jdk21"
     if (repo / "package.json").exists():
         requirement = required_version(repo, "node")
         return f"node:{requirement.version[0] if requirement else 20}"
@@ -187,6 +191,8 @@ def run_step(
     except subprocess.TimeoutExpired:
         _terminate(process, container_name)
         stdout, stderr = _drain(process)
+        if docker:
+            stderr = strip_docker_noise(stderr)
         return _timed_out(step, started, stdout, stderr, long_running, time_limit)
     except KeyboardInterrupt:
         _terminate(process, container_name)
@@ -194,6 +200,8 @@ def run_step(
         raise
 
     status = Status.PASS if process.returncode == 0 else Status.FAIL
+    if docker:
+        stderr = strip_docker_noise(stderr)
     return StepResult(step, status, time.monotonic() - started, _tail(stdout), _tail(stderr))
 
 
@@ -208,7 +216,8 @@ def _timed_out(
         status = Status.PASS
         reason = f"looks like a server: printed a startup message, still running after {seconds}s"
     else:
-        status, reason = Status.TIMEOUT, f"timed out after {seconds}s"
+        status = Status.TIMEOUT
+        reason = f"timed out after {seconds}s; rerun with --timeout {seconds * 4} to be sure"
 
     return StepResult(
         step,
@@ -248,6 +257,21 @@ def _drain(process: subprocess.Popen[str]) -> tuple[str, str]:
             if stream:
                 stream.close()
         return "", ""
+
+
+_DOCKER_NOISE = re.compile(
+    r"^(?:Unable to find image .* locally"
+    r"|[\w./-]+: Pulling from .*"
+    r"|[0-9a-f]{6,}: (?:Pulling fs layer|Waiting|Verifying Checksum|Download complete"
+    r"|Pull complete|Already exists|Extracting.*|Downloading.*)"
+    r"|Digest: sha256:.*"
+    r"|Status: (?:Downloaded newer image|Image is up to date).*)\s*$"
+)
+
+
+def strip_docker_noise(text: str) -> str:
+    """Remove `docker run`'s image-pull progress so it cannot bury the real error."""
+    return "\n".join(line for line in text.splitlines() if not _DOCKER_NOISE.match(line))
 
 
 def _tail(text: str) -> str:

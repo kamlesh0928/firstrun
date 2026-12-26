@@ -55,6 +55,10 @@ def summary_sentence(report: Report) -> str:
         counts[Status.SKIPPED_PLACEHOLDER.value]
         + counts[Status.SKIPPED_CONFIG.value]
         + counts[Status.SKIPPED_CHECKOUT.value]
+        + counts[Status.SKIPPED_OPTIONAL.value]
+        + counts[Status.SKIPPED_README_FILE.value]
+        + counts[Status.SKIPPED_DOCKER.value]
+        + counts[Status.SKIPPED_PUBLISHED.value]
     )
     if other_skips:
         sentence += f" {other_skips} skipped for other reasons."
